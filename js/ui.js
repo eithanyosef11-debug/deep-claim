@@ -107,7 +107,7 @@ const UI = {
       case 'equipment': return G.tools.join() + '|' + G.equipped;
       case 'shop': return G.tools.join() + G.equipped + atS('shop') + TOOLS.map((t) => (G.money >= t.price ? 1 : 0)).join('');
       case 'upgrades': return JSON.stringify(G.up) + atS('upgrades') + Object.keys(UPGRADES).map((k) => (G.money >= upgradeCost(k, G.up[k]) ? 1 : 0)).join('');
-      case 'workshop': return G.machines.map((m) => m.state + m.plot).join() + atS('workshop') + G.up.overdrive + MACHINE_MODELS.map((M, mk) => (G.money >= machinePrice(mk) ? 1 : 0)).join('') + (G.money >= upgradeCost('overdrive', G.up.overdrive) ? 1 : 0) + (Player.carrying ? 1 : 0);
+      case 'workshop': return (Net.teamGuest() ? Net.teamMl : G.machines).map((m) => m.state + m.plot + (m.mined >> 6)).join() + atS('workshop') + G.up.overdrive + MACHINE_MODELS.map((M, mk) => (G.money >= machinePrice(mk) ? 1 : 0)).join('') + (G.money >= upgradeCost('overdrive', G.up.overdrive) ? 1 : 0) + (Player.carrying ? 1 : 0);
       case 'plots': return G.plotsOwned + '|' + World.plots.map((p) => p.maxDug).join() + G.machines.map((m) => m.plot).join();
       case 'gate': return G.plotsOwned + '|' + (G.money >= (PLOTS[G.plotsOwned] || {}).price ? 1 : 0);
       case 'online': return Net.sig();
@@ -212,10 +212,12 @@ const UI = {
     }).join('');
     const nextPlot = PLOTS[G.plotsOwned];
     const tip = nextPlot && nextPlot.price < machinePrice(0) ? `<p class="note">Tip: Plot ${G.plotsOwned + 1} costs ${money(nextPlot.price)}, less than another Auto-Miner. Expanding first pays off.</p>` : '';
-    const fleet = G.machines.map((m) => {
+    const team = Net.teamGuest();
+    const fleet = (team ? Net.teamMl : G.machines).map((m) => {
       const MM = MACHINE_MODELS[m.mk];
       let st, act = '';
-      if (m.state === 'storage') { st = 'In storage'; act = here && !Player.carrying ? `<button class="btn" data-act="carry" data-arg="${m.id}">Carry</button>` : ''; }
+      if (m.state === 'storage' && team) st = 'In storage · the host places it in a plot';
+      else if (m.state === 'storage') { st = 'In storage'; act = here && !Player.carrying ? `<button class="btn" data-act="carry" data-arg="${m.id}">Carry</button>` : ''; }
       else if (m.state === 'carried' || m.state === 'raising') st = 'Being carried';
       else st = `Digging Plot ${m.plot + 1} · ${Math.max(0, World.plots[m.plot].clearedTo)} m · ${moneyShort(m.rate)}/s`;
       return `<div class="row slim"><img src="${Icons.machine(m.mk)}" alt=""><div class="row-main"><b>${MM.name}</b><span>${st}</span><span class="stats">${fmtNum(machineDps(m.mk, G.up.overdrive))} dmg/s · ${fmtNum(m.mined)} blocks mined</span></div><div class="row-buy">${act}</div></div>`;
@@ -226,7 +228,7 @@ const UI = {
         <div class="rows">${models}</div>
         ${tip}
         <h3>Upgrades</h3><div class="rows">${this.upgradeRow('overdrive', UPGRADES.overdrive, here, 'workshop')}</div>
-        <h3>Your fleet</h3><div class="rows">${fleet || '<p class="note">No Auto-Miners yet.</p>'}</div>`,
+        <h3>${team ? 'Team fleet' : 'Your fleet'}</h3><div class="rows">${fleet || '<p class="note">No Auto-Miners yet.</p>'}</div>`,
     };
   },
   panel_plots() {
@@ -320,7 +322,7 @@ const UI = {
         kicker: N.isHost ? 'YOU ARE HOSTING' : 'IN A ROOM', title: N.mode === 'shared' ? 'Shared mine' : 'Own plots',
         html: `<div class="net-code"><small>Room code</small><b>${E(N.code)}</b><button class="btn" data-act="netCopy">Copy code</button></div>
           <p class="note">${N.mode === 'shared'
-            ? (N.isHost ? 'Your friends play your game with you: one shared money pot, the same tools, upgrades, plots and Auto-Miners. Whatever anyone sells or buys counts for the whole team.' : 'You play on the host\'s game as a team: shared money, tools, upgrades and plots. What you sell or buy counts for everyone. Your own save is kept safe and comes back when you leave.')
+            ? (N.isHost ? 'Your friends play your game with you: one shared money pot and backpack, the same tools, upgrades, plots and Auto-Miners. Whatever anyone sells or buys counts for the whole team.' : 'You play on the host\'s game as a team: shared money, backpack, tools, upgrades, plots and Auto-Miners. What you sell or buy counts for everyone. Your own save is kept safe and comes back when you leave.')
             : 'Everyone digs in their own claim. Walk right past your fence to visit your friends\' claims and watch them dig.'}
             ${N.pub && N.isHost ? ' This room is public: anyone online can see it in the list.' : N.isHost ? ' This room is private: friends join with the code.' : ''}</p>
           <div class="net-players">${rows}${empty}</div>
@@ -491,7 +493,7 @@ const UI = {
     if (this.mapT <= 0) { this.mapT = 0.1; this.drawMinimap(t); }
   },
   renderMachines() {
-    const ms = G.machines;
+    const ms = Net.teamGuest() ? Net.teamMl : G.machines;
     let html;
     if (!ms.length) html = `<div class="m-empty">No Auto-Miners yet.<br><span>The Workshop sells them for ${money(MACHINE_MODELS[0].price)}.</span></div>`;
     else html = ms.map((m) => {

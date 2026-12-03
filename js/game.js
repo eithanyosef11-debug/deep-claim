@@ -368,6 +368,7 @@ const Game = {
     Net.onBreak(p, c, r);
     const e = G.inv[m.id] || (G.inv[m.id] = { n: 0, v: 0 });
     e.n++; e.v += value;
+    if (Net.teamGuest()) Net.teamBag(m.id, value); // the backpack is the team's
     G.stats.blocks++;
     if (r > G.stats.deepest) G.stats.deepest = r;
     const first = !G.discovered[m.id];
@@ -434,7 +435,7 @@ const Game = {
     const payout = Math.floor(total * (1 + 0.1 * G.up.market));
     G.inv = {};
     G.money += payout; G.totalEarned += payout; G.stats.sold++;
-    if (Net.teamGuest()) Net.teamTx('earn', '', payout); // a team guest's sale fills the team's money
+    if (Net.teamGuest()) Net.teamTx('sell', '', payout); // sells the team's backpack into the team's money
     const record = payout > G.bestSale && G.stats.sold > 1;
     if (payout > G.bestSale) G.bestSale = payout;
     const B = BUILDINGS.sell, stand = { x: (B.x + B.w / 2) * TILE, y: -100 };
@@ -618,7 +619,18 @@ const Game = {
   /* ---------------- team rooms (host): a friend bought or sold for the team ---------------- */
   teamExec(who, kind, arg, amt, lvl) {
     const ok = (price) => isFinite(price) && price >= 0 && G.money >= price;
-    if (kind === 'earn') {
+    if (kind === 'bag') {
+      Net.parseInv(String(arg), G.inv);
+      return; // quiet, it happens all the time
+    } else if (kind === 'sell') {
+      let total = 0; for (const k in G.inv) total += G.inv[k].v;
+      if (!(total > 0)) return;
+      const payout = Math.floor(total * (1 + 0.1 * G.up.market));
+      G.inv = {}; G.money += payout; G.totalEarned += payout; G.stats.sold++;
+      if (payout > G.bestSale) G.bestSale = payout;
+      Sfx.coin(3);
+      UI.toast(`${who} sold the team's backpack for ${money(payout)}!`, 'good');
+    } else if (kind === 'earn') {
       if (!(amt > 0 && isFinite(amt))) return;
       G.money += amt; G.totalEarned += amt;
       UI.toast(`${who} sold for ${money(amt)}!`, 'good');

@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 3;
+const GAME_VER = 4;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -24,7 +24,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [],
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0,
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -141,7 +141,7 @@ const Net = {
     if (this.mode === 'shared') this.enterShared(host.presence);
     this.listen();
     this.push(true);
-    UI.toast(this.mode === 'shared' ? `Joined ${String(host.presence.nm || 'the host').slice(0, 16)}'s team! You share their money, tools and upgrades. Your own save is kept safe.` : `Joined room ${code}! Your friends' claims are to the right of yours.`, 'good');
+    UI.toast(this.mode === 'shared' ? `Joined ${String(host.presence.nm || 'the host').slice(0, 16)}'s team! Their money, backpack, tools, upgrades and Auto-Miners are yours too. Your own save is kept safe.` : `Joined room ${code}! Your friends' claims are to the right of yours.`, 'good');
     UI.renderPanel(true);
   },
   fail(msg) { this.state = this.room ? 'ready' : 'unavailable'; this.msg = msg; this.nr = null; UI.renderPanel(true); },
@@ -190,9 +190,7 @@ const Net = {
     // money, tools and upgrades belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
     for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
-    // anything still in your backpack comes home with you
-    s.inv = s.inv || {};
-    for (const k in G.inv) { const e = G.inv[k]; const o = s.inv[k] || (s.inv[k] = { n: 0, v: 0 }); o.n += e.n; o.v += e.v; }
+    // the backpack was the team's too: yours comes back as you left it
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();
     return s;
@@ -200,7 +198,7 @@ const Net = {
   leaveShared() {
     const d = this.stashedSave();
     this.stash = null;
-    this.tm = null; this.txs = []; this.teamMo = [];
+    this.tm = null; this.txs = []; this.teamMo = []; this.teamMl = []; this.bag = {};
     Save.apply(d);
     G.started = true;
     Sfx.setMuted(G.settings.mute);
@@ -215,9 +213,51 @@ const Net = {
   teamMachines(mk) { return this.teamMo[mk] | 0; },
   /* a guest's buy or sale: shown right away, done for real by the host */
   teamTx(kind, arg, amt, lvl) {
+    if (kind !== 'bag') this.flushBag();
     this.txs.push([++this.txId, kind, arg, Math.floor(amt), lvl === undefined ? -1 : lvl]);
     this.teamApply();
     this.sendT = 0;
+  },
+  /* ore a team guest digs goes into the team backpack (sent in small batches) */
+  teamBag(id, value) {
+    const e = this.bag[id] || (this.bag[id] = { n: 0, v: 0 });
+    e.n++; e.v += value;
+  },
+  flushBag() {
+    if (!Object.keys(this.bag).length) return;
+    const txt = this.invText(this.bag);
+    this.bag = {};
+    this.txs.push([++this.txId, 'bag', txt, 0, -1]);
+    this.sendT = 0;
+  },
+  invText(inv) {
+    return Object.entries(inv).filter(([id, e]) => MAT[id] && e.n > 0).slice(0, 40)
+      .map(([id, e]) => `${MAT[id].index}.${e.n | 0}.${(+e.v).toPrecision(6)}`).join(',');
+  },
+  parseInv(txt, into = {}) {
+    if (typeof txt !== 'string' || !txt) return into;
+    txt.split(',').slice(0, 40).forEach((q) => {
+      const a = q.split('.'), m = MATERIALS[a[0] | 0], n = +a[1], v = +(a[2] + (a.length > 3 ? '.' + a.slice(3).join('.') : ''));
+      if (!m || !(n > 0) || !isFinite(v)) return;
+      const e = into[m.id] || (into[m.id] = { n: 0, v: 0 });
+      e.n += n; e.v += v;
+    });
+    return into;
+  },
+  machList() {
+    const code = (m) => (m.state === 'storage' ? 0 : m.state === 'working' ? 1 : m.state === 'carried' || m.state === 'raising' ? 3 : 2);
+    return G.machines.slice(0, 24).map((m) => `${m.mk}.${code(m)}.${m.plot}.${(m.rate || 0).toPrecision(4)}.${m.mined | 0}`).join(',');
+  },
+  parseMl(txt) {
+    const st = ['storage', 'working', 'starting', 'carried'];
+    if (typeof txt !== 'string' || !txt) return [];
+    return txt.split(',').slice(0, 24).map((q) => {
+      const a = q.split('.');
+      // rate may carry a decimal point: mk.state.plot.<rate>.mined
+      const mk = a[0] | 0, s = a[1] | 0, plot = a[2] | 0, mined = +a[a.length - 1], rate = +a.slice(3, a.length - 1).join('.');
+      if (!MACHINE_MODELS[mk]) return null;
+      return { id: -1, mk, state: st[s] || 'storage', plot: clamp(plot, -1, PLOT_COUNT - 1), rate: isFinite(rate) ? rate : 0, mined: isFinite(mined) ? mined : 0 };
+    }).filter(Boolean);
   },
   /* what a guest sees = the host's team state + their own buys still on the way */
   teamApply(first) {
@@ -230,8 +270,11 @@ const Net = {
     const up = {}, tools = new Set(Array.isArray(tm.tl) ? tm.tl.filter((i) => Number.isInteger(i) && i >= 0 && i < TOOLS.length) : [0]);
     for (const k in G.up) up[k] = clamp(num(tm.up && tm.up[k]) | 0, 0, UPGRADES[k].max);
     const mo = Array.isArray(tm.mo) ? tm.mo.map((v) => num(v) | 0) : [];
+    let inv = this.parseInv(tm.iv);
     for (const [, kind, arg, amt] of this.txs) {
       if (kind === 'earn') { cash += amt; continue; }
+      if (kind === 'bag') { this.parseInv(arg, inv); continue; }
+      if (kind === 'sell') { inv = {}; cash += amt; continue; }
       cash -= amt;
       if (kind === 'up' && up[arg] !== undefined) up[arg]++;
       else if (kind === 'tool') tools.add(arg);
@@ -245,6 +288,9 @@ const Net = {
     G.tools = [...tools].sort((a, b) => a - b);
     if (!G.tools.includes(G.equipped)) G.equipped = G.tools[G.tools.length - 1];
     G.plotsOwned = ow;
+    for (const id in this.bag) { const e = inv[id] || (inv[id] = { n: 0, v: 0 }); e.n += this.bag[id].n; e.v += this.bag[id].v; }
+    G.inv = inv;
+    this.teamMl = this.parseMl(tm.ml);
     this.teamMo = mo;
     World.setLuck(G.up.luck);
   },
@@ -253,7 +299,7 @@ const Net = {
     while (mo.length && !mo[mo.length - 1]) mo.pop();
     const ak = {};
     for (const peer in this.txSeen) if (this.remotes.has(peer)) ak['p_' + peer] = this.txSeen[peer];
-    return { m: Math.floor(G.money), up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak };
+    return { m: Math.floor(G.money), up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, iv: this.invText(G.inv), ml: this.machList() };
   },
 
   /* ---------------- room peers ---------------- */
@@ -458,13 +504,14 @@ const Net = {
     };
     if (this.isHost) st.mode = this.mode;
     if (this.mode === 'shared') {
-      if (this.isHost) st.tm = this.teamState();
+      // team state: often enough to feel instant, not every frame
+      if (this.isHost && (all || !(this.tmT > 0))) { st.tm = this.teamState(); this.tmT = 0.35; }
       else st.tx = this.txs.slice(-40);
     }
     if (all || this.slowDue) {
       // claims and machines: only yours count (a guest in a shared mine sends the dug cells they see)
       if (this.mode === 'own' || this.isHost) { st.ow = G.plotsOwned; st.mc = this.machText(); }
-      st.dg = World.dugText(World.plots, 2200);
+      st.dg = World.dugText(World.plots, this.mode === 'shared' ? 1600 : 2200);
       this.slowDue = false;
     }
     const patch = {};
@@ -481,6 +528,8 @@ const Net = {
     if (this.state !== 'in' || !this.nr) return;
     this.sendT -= dt; this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = this.mode === 'shared' ? 0.8 : 1.5; this.slowDue = true; }
+    this.tmT -= dt; this.bagT -= dt;
+    if (this.bagT <= 0) { this.bagT = 1; if (this.teamGuest()) this.flushBag(); }
     if (this.sendT <= 0) { this.sendT = 0.12; this.push(false); }
     if (!this.isHost && performance.now() - this.hostSeenT > 7000) { this.leave('The host closed the room.'); return; }
     for (const r of this.remotes.values()) {
