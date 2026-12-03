@@ -12,6 +12,8 @@
    ========================================================================== */
 
 const NET_MAX = 4;
+// bump when rooms change how they work: players on different versions can't share a room
+const GAME_VER = 3;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -115,7 +117,7 @@ const Net = {
       return;
     }
     this.t0 = Date.now(); this.joinPerf = performance.now(); this.code = code; this.isHost = false;
-    await this.nr.presence({ v: 1, role: 'guest', nm: this.myName(), t: this.t0 }).catch(() => {});
+    await this.nr.presence({ v: 1, gv: GAME_VER, role: 'guest', nm: this.myName(), t: this.t0 }).catch(() => {});
     // wait for the host to show up
     let host = null;
     for (let i = 0; i < 40 && !host; i++) {
@@ -124,6 +126,14 @@ const Net = {
     }
     if (!this.nr) return;
     if (!host) { await this.dropRoom(); this.fail(`No room with code ${code}. Check the code with your friend.`); return; }
+    const hv = host.presence.gv | 0;
+    if (hv !== GAME_VER) {
+      await this.dropRoom();
+      this.fail(hv < GAME_VER
+        ? `${String(host.presence.nm || 'The host').slice(0, 16)} has an older version of the game. Ask them to refresh the page, then host again.`
+        : 'This room uses a newer version of the game. Refresh this page, then join again.');
+      return;
+    }
     this.mode = host.presence.mode === 'own' ? 'own' : 'shared';
     const order = this.ordered(this.nr.peers());
     if (order.findIndex((p) => p.sameTab) >= NET_MAX) { await this.dropRoom(); this.fail(`Room ${code} is full (${NET_MAX} players).`); return; }
@@ -281,6 +291,10 @@ const Net = {
         this.remotes.set(p.peer, r);
         if (performance.now() - this.joinPerf > 2500) UI.toast(`${String(p.presence.nm || 'A friend').slice(0, 16)} joined the room`, 'info');
       }
+      if (this.isHost && !r.oldWarned && p.presence.nm && (p.presence.gv | 0) !== GAME_VER) {
+        r.oldWarned = true;
+        UI.toast(`${String(p.presence.nm).slice(0, 16)} has a different version of the game, so your team money won't work for them. They should refresh the page and join again.`, 'warn');
+      }
       r.color = NET_COLORS[order.indexOf(p) % NET_COLORS.length];
       if (p.presence.role === 'host') this.hostSeenT = performance.now();
       this.applyPresence(r, p.presence);
@@ -437,7 +451,7 @@ const Net = {
     if (!this.nr) return;
     const ref = this.myRowRef();
     const st = {
-      v: 1, role: this.isHost ? 'host' : 'guest', nm: this.myName(), t: this.t0,
+      v: 1, gv: GAME_VER, role: this.isHost ? 'host' : 'guest', nm: this.myName(), t: this.t0,
       x: Math.round(ref.x), y: Math.round(Player.inElev >= 0 ? (Elevators.cars[Player.inElev].y + 1) * TILE : Player.y), rw: ref.rw,
       f: Player.facing, tl: G.equipped, mn: Player.mine.active ? 1 : 0, am: Math.round(Player.mine.aim * 100) / 100,
       el: Player.inElev, cr: Player.carrying ? 1 : 0, bk: this.breaks.slice(-32),
