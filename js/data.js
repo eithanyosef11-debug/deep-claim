@@ -1,0 +1,155 @@
+'use strict';
+/* ==========================================================================
+   Deep Claim — game data & economy formulas
+   ========================================================================== */
+
+const TILE = 64;
+
+const RARITIES = [
+  { name: 'Common', color: '#c9d1d9' },
+  { name: 'Uncommon', color: '#6ee36e' },
+  { name: 'Rare', color: '#4fb0ff' },
+  { name: 'Very Rare', color: '#c06bff' },
+  { name: 'Extremely Rare', color: '#ff7ad9' },
+  { name: 'Legendary', color: '#ffb52e' },
+  { name: 'Mythic', color: '#ff4d5e' },
+  { name: 'Divine', color: '#6ffcff' },
+];
+
+/* Fillers make up the ground; their layer starts at `from` meters.
+   Ores roll on top of the filler: `min` = first depth, `chance` = per-block chance,
+   `fade` = depth after which the ore slowly thins out. */
+const MATERIALS = [
+  // ----- fillers -----
+  { id: 'dirt', name: 'Dirt', kind: 'filler', from: 0, hp: 3, value: 45, rarity: 0, style: 'dirt', c1: '#8a5a33', c2: '#5b391e', c3: '#b07a4c', layer: 'Topsoil' },
+  { id: 'stone', name: 'Stone', kind: 'filler', from: 25, hp: 8, value: 160, rarity: 0, style: 'stone', c1: '#7d7f86', c2: '#50525a', c3: '#a3a6ad', layer: 'Stone Layer' },
+  { id: 'deepslate', name: 'Deepslate', kind: 'filler', from: 90, hp: 20, value: 520, rarity: 0, style: 'slate', c1: '#4b4f5c', c2: '#2c2f38', c3: '#6b7182', layer: 'Deepslate Layer' },
+  { id: 'basalt', name: 'Basalt', kind: 'filler', from: 220, hp: 50, value: 1800, rarity: 0, style: 'basalt', c1: '#3c3637', c2: '#211e1f', c3: '#5a5253', layer: 'Basalt Columns' },
+  { id: 'magmarock', name: 'Magma Rock', kind: 'filler', from: 450, hp: 125, value: 7500, rarity: 0, style: 'magma', c1: '#4a2620', c2: '#2a1310', c3: '#ff6a1f', glow: 0.18, layer: 'Magma Belt' },
+  { id: 'abyssal', name: 'Abyssal Stone', kind: 'filler', from: 800, hp: 320, value: 30000, rarity: 1, style: 'abyss', c1: '#1f2a44', c2: '#111829', c3: '#47c9ff', layer: 'The Abyss' },
+  { id: 'voidstone', name: 'Voidstone', kind: 'filler', from: 1400, hp: 850, value: 140000, rarity: 1, style: 'void', c1: '#25173a', c2: '#120a1d', c3: '#a37bff', layer: 'Void Mantle' },
+  { id: 'stardust', name: 'Stardust Rock', kind: 'filler', from: 2400, hp: 2400, value: 700000, rarity: 2, style: 'star', c1: '#151b31', c2: '#0a0d18', c3: '#f2eeff', layer: 'Star Core' },
+  // ----- ores -----
+  { id: 'coal', name: 'Coal', kind: 'ore', min: 3, chance: 0.085, fade: 260, hpMul: 1.3, value: 220, rarity: 0, style: 'coal', c1: '#34343a', c2: '#141417', c3: '#6d6d7a' },
+  { id: 'copper', name: 'Copper', kind: 'ore', min: 8, chance: 0.06, fade: 380, hpMul: 1.6, value: 650, rarity: 0, style: 'metal', c1: '#d9773a', c2: '#8f4319', c3: '#ffb98a' },
+  { id: 'iron', name: 'Iron', kind: 'ore', min: 22, chance: 0.045, fade: 520, hpMul: 2.0, value: 2200, rarity: 1, style: 'metal', c1: '#c9a48a', c2: '#76574a', c3: '#f3ddcd' },
+  { id: 'silver', name: 'Silver', kind: 'ore', min: 40, chance: 0.032, fade: 700, hpMul: 2.3, value: 6800, rarity: 1, style: 'metal', c1: '#d8dde6', c2: '#7f8899', c3: '#ffffff', glow: 0.18 },
+  { id: 'gold', name: 'Gold', kind: 'ore', min: 70, chance: 0.02, fade: 1000, hpMul: 2.8, value: 26000, rarity: 2, style: 'metal', c1: '#ffcc33', c2: '#b07d08', c3: '#fff3b0', glow: 0.45 },
+  { id: 'sapphire', name: 'Sapphire', kind: 'ore', min: 110, chance: 0.013, fade: 1300, hpMul: 3.2, value: 72000, rarity: 2, style: 'gem', c1: '#3274ff', c2: '#14348f', c3: '#a8c6ff', glow: 0.5 },
+  { id: 'emerald', name: 'Emerald', kind: 'ore', min: 150, chance: 0.009, fade: 1600, hpMul: 3.6, value: 190000, rarity: 3, style: 'gem', c1: '#1fd67a', c2: '#0a7140', c3: '#b0ffd8', glow: 0.6 },
+  { id: 'ruby', name: 'Ruby', kind: 'ore', min: 200, chance: 0.0065, fade: 2000, hpMul: 4.0, value: 480000, rarity: 3, style: 'gem', c1: '#ff2b4f', c2: '#8f0b22', c3: '#ffb3c1', glow: 0.6 },
+  { id: 'diamond', name: 'Diamond', kind: 'ore', min: 280, chance: 0.0038, fade: 3000, hpMul: 5.0, value: 1650000, rarity: 4, style: 'diamond', c1: '#c4f7ff', c2: '#58aecb', c3: '#ffffff', glow: 0.85 },
+  { id: 'ancient', name: 'Ancient Crystal', kind: 'ore', min: 420, chance: 0.0014, fade: 5000, hpMul: 6.0, value: 12000000, rarity: 5, style: 'crystal', c1: '#ff9a3c', c2: '#a84600', c3: '#ffe6b0', glow: 1 },
+  { id: 'mythril', name: 'Mythril', kind: 'ore', min: 600, chance: 0.0022, fade: 6000, hpMul: 6.5, value: 25000000, rarity: 5, style: 'metal', c1: '#5ce1e6', c2: '#1d7f91', c3: '#dcffff', glow: 0.7 },
+  { id: 'voidshard', name: 'Void Shard', kind: 'ore', min: 850, chance: 0.0014, fade: 8000, hpMul: 7.0, value: 160e6, rarity: 6, style: 'crystal', c1: '#a05cff', c2: '#3a0d7a', c3: '#e8d4ff', glow: 1 },
+  { id: 'starstone', name: 'Starstone', kind: 'ore', min: 1200, chance: 0.0009, fade: 1e6, hpMul: 8.0, value: 950e6, rarity: 6, style: 'gem', c1: '#ffe14d', c2: '#b86e00', c3: '#fffbe0', glow: 1 },
+  { id: 'celestial', name: 'Celestial Ore', kind: 'ore', min: 1700, chance: 0.0006, fade: 1e6, hpMul: 9.0, value: 6.5e9, rarity: 7, style: 'crystal', c1: '#7dfcff', c2: '#237fa6', c3: '#ffffff', glow: 1 },
+  { id: 'singularity', name: 'Singularity Gem', kind: 'ore', min: 2400, chance: 0.0003, fade: 1e6, hpMul: 10.0, value: 70e9, rarity: 7, style: 'singularity', c1: '#ff5cf0', c2: '#2b0040', c3: '#ffffff', glow: 1 },
+];
+MATERIALS.forEach((m, i) => { m.index = i; m.glow = m.glow || 0; });
+const MAT = Object.fromEntries(MATERIALS.map((m) => [m.id, m]));
+const FILLER_IDX = MATERIALS.filter((m) => m.kind === 'filler').map((m) => m.index);
+const ORE_IDX = MATERIALS.filter((m) => m.kind === 'ore').map((m) => m.index);
+// rarest first so cumulative rolls favour the lucky
+const ORE_ROLL = ORE_IDX.slice().sort((a, b) => MATERIALS[a].chance - MATERIALS[b].chance);
+
+/* ---------- tools ---------- */
+const TOOLS = [
+  { name: 'Bare Hands', kind: 'hands', price: 0, power: 1, rate: 2.0, size: 0, handle: '#e0ac69', head: '#e0ac69', accent: '#b9824a', desc: 'Your own two fists. Slow, but free.' },
+  { name: 'Small Shovel', kind: 'shovel', price: 3000, power: 2.5, rate: 2.2, size: 0, handle: '#9b6a3c', head: '#9aa3ad', accent: '#6b737c', desc: 'A garden shovel with big ambitions.' },
+  { name: 'Better Shovel', kind: 'shovel', price: 15000, power: 5.5, rate: 2.4, size: 1, handle: '#8a5a2b', head: '#b8c2cc', accent: '#7d8792', desc: 'Longer handle, sharper blade.' },
+  { name: 'Steel Shovel', kind: 'shovel', price: 60000, power: 11, rate: 2.6, size: 2, handle: '#2f3640', head: '#e2e8ef', accent: '#8fa0b3', desc: 'Forged steel. Eats stone for breakfast.' },
+  { name: 'Mining Pickaxe', kind: 'pick', price: 250000, power: 24, rate: 2.6, size: 0, handle: '#8a5a2b', head: '#8e969f', accent: '#5f666e', desc: 'A real miner\'s tool at last.' },
+  { name: 'Iron Pickaxe', kind: 'pick', price: 1.1e6, power: 52, rate: 2.8, size: 1, handle: '#6e4520', head: '#c9a48a', accent: '#8a6a55', desc: 'Heavy iron head for deepslate.' },
+  { name: 'Steel Pickaxe', kind: 'pick', price: 5e6, power: 115, rate: 3.0, size: 2, handle: '#3a3f47', head: '#e3e9f0', accent: '#97a6b8', desc: 'Balanced, brutal, beautiful.' },
+  { name: 'Professional Mining Pickaxe', kind: 'pick', price: 25e6, power: 250, rate: 3.3, size: 3, handle: '#e8562a', head: '#f4f7fb', accent: '#ffcc33', desc: 'Tournament-grade. Gold inlay included.' },
+  { name: 'Jackhammer', kind: 'hammer', price: 130e6, power: 280, rate: 9, size: 0, handle: '#2b2f36', head: '#f2b632', accent: '#c9ced6', desc: 'Nine hits a second. Ears not included.' },
+  { name: 'Electric Drill', kind: 'drill', price: 700e6, power: 560, rate: 12, size: 0, handle: '#1f6fe0', head: '#c9ced6', accent: '#ffd23f', desc: 'Spins through basalt like butter.' },
+  { name: 'Heavy Industrial Drill', kind: 'drill', price: 4e9, power: 1400, rate: 12, size: 1, handle: '#f2b632', head: '#9aa3ad', accent: '#222222', desc: 'Two handles. You will need both.' },
+  { name: 'Plasma Drill', kind: 'drill', price: 25e9, power: 3200, rate: 14, size: 2, handle: '#3a3f5c', head: '#62f0ff', accent: '#b06bff', glow: '#62f0ff', desc: 'A bit made of superheated plasma.' },
+  { name: 'Advanced Laser Drill', kind: 'laser', price: 160e9, power: 6000, rate: 20, size: 0, handle: '#e9edf2', head: '#ff3355', accent: '#4a5568', glow: '#ff3355', desc: 'Cuts rock with focused light.' },
+  { name: 'Quantum Disintegrator', kind: 'laser', price: 1.1e12, power: 17500, rate: 20, size: 1, handle: '#1d1f2e', head: '#b26bff', accent: '#62f0ff', glow: '#b26bff', desc: 'Rock simply stops existing.' },
+  { name: 'Singularity Breaker', kind: 'laser', price: 8e12, power: 50000, rate: 20, size: 2, handle: '#0c0c12', head: '#ff5cf0', accent: '#ffffff', glow: '#ff5cf0', desc: 'A pocket black hole on a stick.' },
+];
+const gearTier = (toolIdx) => (toolIdx <= 0 ? 0 : toolIdx <= 3 ? 1 : toolIdx <= 7 ? 2 : toolIdx <= 10 ? 3 : 4);
+
+/* ---------- mining plots (one long horizontal row) ---------- */
+const PLOTS = [
+  { name: 'Greenfield Claim', price: 0, valueMult: 1, hard: 1, depthScale: 1, bias: null, tint: null, flag: '#4caf50', perk: 'Balanced starter ground' },
+  { name: 'Copper Canyon', price: 1e6, valueMult: 3.5, hard: 2.2, depthScale: 0.85, bias: 'copper', tint: '#c2562a', flag: '#ff8a3d', perk: 'Rich copper veins' },
+  { name: 'Silverstone Quarry', price: 30e6, valueMult: 12, hard: 5.5, depthScale: 0.75, bias: 'silver', tint: '#7f93b8', flag: '#cfd8e6', perk: 'Silver runs shallow here' },
+  { name: 'Golden Gulch', price: 900e6, valueMult: 45, hard: 14, depthScale: 0.65, bias: 'gold', tint: '#d6a63a', flag: '#ffcc33', perk: 'The old gold rush site' },
+  { name: 'Emerald Hollow', price: 30e9, valueMult: 170, hard: 36, depthScale: 0.55, bias: 'emerald', tint: '#2e9e62', flag: '#1fd67a', perk: 'Emerald pockets everywhere' },
+  { name: 'Ruby Rift', price: 1e12, valueMult: 650, hard: 95, depthScale: 0.5, bias: 'ruby', tint: '#b0283c', flag: '#ff2b4f', perk: 'Ruby seams in red rock' },
+  { name: 'Diamond Deep', price: 35e12, valueMult: 2500, hard: 250, depthScale: 0.45, bias: 'diamond', tint: '#5fb8d6', flag: '#bff6ff', perk: 'Diamonds near the surface' },
+  { name: 'Crystal Abyss', price: 1.2e15, valueMult: 9500, hard: 650, depthScale: 0.4, bias: 'ancient', tint: '#8a4fd6', flag: '#ff9a3c', perk: 'Ancient Crystal nests' },
+  { name: 'Void Expanse', price: 40e15, valueMult: 36000, hard: 1700, depthScale: 0.35, bias: 'voidshard', tint: '#4a2a7a', flag: '#a05cff', perk: 'Void Shards in the dark' },
+  { name: 'Celestial Pit', price: 1.5e18, valueMult: 140000, hard: 4500, depthScale: 0.3, bias: 'celestial', tint: '#2a8fb8', flag: '#7dfcff', perk: 'Fallen-star ore' },
+];
+
+/* ---------- automatic mining machines (each purchase is the next model) ---------- */
+const MACHINE_MODELS = [
+  { name: 'Auto-Miner Mk I', price: 8e6, dps: 700, body: '#f2b632', trim: '#2b2f36', glow: '#ffd76a' },
+  { name: 'Auto-Miner Mk II', price: 250e6, dps: 6000, body: '#ff7a2f', trim: '#2b2f36', glow: '#ffb27a' },
+  { name: 'Auto-Miner Mk III', price: 8e9, dps: 50000, body: '#e8434f', trim: '#24262c', glow: '#ff8a93' },
+  { name: 'Auto-Miner Mk IV', price: 280e9, dps: 400000, body: '#9b5cff', trim: '#1f1a2c', glow: '#cfa8ff' },
+  { name: 'Auto-Miner Mk V', price: 10e12, dps: 3.2e6, body: '#2fc6ff', trim: '#16232c', glow: '#a8ecff' },
+  { name: 'Auto-Miner Mk VI', price: 350e12, dps: 25e6, body: '#2fe08a', trim: '#142a20', glow: '#a8ffd2' },
+  { name: 'Auto-Miner Mk VII', price: 12e15, dps: 200e6, body: '#dfe6ee', trim: '#2a2f38', glow: '#ffffff' },
+  { name: 'Auto-Miner Mk VIII', price: 400e15, dps: 1.6e9, body: '#ffd700', trim: '#3a2a00', glow: '#fff3a0' },
+  { name: 'Auto-Miner Mk IX', price: 14e18, dps: 13e9, body: '#ff4fd8', trim: '#2c0f28', glow: '#ffb3f0' },
+  { name: 'Auto-Miner Mk X', price: 500e18, dps: 100e9, body: '#1b1b24', trim: '#62f0ff', glow: '#62f0ff' },
+];
+
+/* ---------- leveled upgrades ---------- */
+const UPGRADES = {
+  strength: { name: 'Strength Training', desc: '+15% mining power per level', base: 4000, growth: 2.15, max: 60, where: 'upgrades', fmt: (l) => `x${(1 + 0.15 * l).toFixed(2)} power` },
+  luck: { name: "Prospector's Luck", desc: '+8% ore chance per level', base: 25000, growth: 2.5, max: 40, where: 'upgrades', fmt: (l) => `x${(1 + 0.08 * l).toFixed(2)} ore chance` },
+  market: { name: 'Market Contracts', desc: '+10% selling price per level', base: 40000, growth: 2.45, max: 60, where: 'upgrades', fmt: (l) => `+${l * 10}% sell price` },
+  boots: { name: 'Running Boots', desc: '+7% walking speed per level', base: 2500, growth: 2.3, max: 15, where: 'upgrades', fmt: (l) => `+${l * 7}% speed` },
+  elevator: { name: 'Elevator Motor', desc: '+25% elevator speed per level', base: 8000, growth: 2.6, max: 15, where: 'upgrades', fmt: (l) => `x${(1 + 0.25 * l).toFixed(2)} speed` },
+  lamp: { name: 'Headlamp Upgrade', desc: 'Lights up more of the dark', base: 6000, growth: 3.1, max: 10, where: 'upgrades', fmt: (l) => `${(4.2 + 0.6 * l).toFixed(1)}m light radius` },
+  overdrive: { name: 'Machine Overdrive', desc: '+25% Auto-Miner speed per level', base: 15e6, growth: 2.25, max: 60, where: 'workshop', fmt: (l) => `x${(1 + 0.25 * l).toFixed(2)} machine speed` },
+};
+const upgradeCost = (key, level) => Math.floor(UPGRADES[key].base * Math.pow(UPGRADES[key].growth, level));
+
+/* ---------- formulas ---------- */
+const hpDepthFactor = (r) => Math.pow(1 + r / 40, 1.25);
+const valueDepthFactor = (r) => 1 + r / 150;
+const toolDamage = (toolIdx, strength) => TOOLS[toolIdx].power * (1 + 0.15 * strength);
+const toolDps = (toolIdx, strength) => toolDamage(toolIdx, strength) * TOOLS[toolIdx].rate;
+const machineDps = (mk, overdrive) => MACHINE_MODELS[Math.min(mk, MACHINE_MODELS.length - 1)].dps * (1 + 0.25 * overdrive);
+/* every model can be bought any number of times; each copy you already own makes the next one 25% pricier */
+const machinesOwned = (mk) => G.machines.filter((m) => m.mk === mk).length;
+const machinePrice = (mk, owned = machinesOwned(mk)) => Math.floor(MACHINE_MODELS[mk].price * Math.pow(1.25, owned));
+const machineUnlocked = (mk) => mk === 0 || machinesOwned(mk - 1) > 0;
+
+/* ---------- NPCs ---------- */
+const NPC_TIPS = [
+  'Rare ores glow in the dark. Follow the light!',
+  'The deeper the rock, the richer the haul.',
+  'Auto-Miners keep digging while you explore your other plots.',
+  'Inside an elevator, hold W or S to ride. R takes you straight up.',
+  'Dig out the block beside the elevator so you can step off at that depth.',
+  'Market Contracts make every single sale worth more.',
+  'Each plot has its own rock. Copper Canyon is full of copper!',
+  'A new plot costs less than an Auto-Miner. Expand first, automate later.',
+  'Strength Training makes any tool hit harder.',
+  'Your backpack has no limit, but cash only comes from the Selling Stand.',
+  "Prospector's Luck makes ore veins more common everywhere.",
+  'Harder rock takes more swings. A better tool fixes that.',
+];
+
+const NPC_DEFS = [
+  { id: 'merchant', name: 'Mabel', role: 'Merchant', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8',
+    lines: ['Bring me rocks, I bring you riches!', 'Fresh from the ground? I pay top dollar.', 'Every pebble has a price. Usually a good one.'] },
+  { id: 'smith', name: 'Bruno', role: 'Blacksmith', x: -14.2, fixed: true, skin: '#c68642', shirt: '#5a3b2e', pants: '#2c2c34', hat: 'none', apron: '#3d2a20', beard: '#2b1d14',
+    lines: ['Steel sings when it bites stone.', 'Hands are for holding tools, kid.', 'Each tool I forge doubles what you can do.'] },
+  { id: 'engineer', name: 'Dex', role: 'Engineer', x: -22.4, fixed: true, skin: '#8d5524', shirt: '#2d6cdf', pants: '#2a3342', hat: 'hardhat', hatColor: '#ffb43a',
+    lines: ['My Auto-Miners never sleep. Neither do I.', 'Drop one in a hole and watch it go.', 'Overdrive voids the warranty. Worth it.'] },
+  { id: 'prof', name: 'Prof. Ida', role: 'Scientist', x: -32.2, fixed: true, skin: '#ffdbac', shirt: '#f4f7fb', pants: '#3a3f55', hat: 'none', hair: '#9aa3ad', glasses: true,
+    lines: ['Science says: dig deeper.', 'I can make your boots faster. Probably safely.', 'Luck is just statistics you can buy.'] },
+  { id: 'sal', name: 'Old Sal', role: 'Retired Miner', range: [-38, -3], skin: '#e0ac69', shirt: '#7a4a2a', pants: '#3b4a6b', hat: 'cap', hatColor: '#4a6b3b', beard: '#d8d8d8' },
+  { id: 'pip', name: 'Pip', role: 'Apprentice', range: [-30, -4], skin: '#ffdbac', shirt: '#e8562a', pants: '#2f3a52', hat: 'hardhat', hatColor: '#f2d23c' },
+  { id: 'rocco', name: 'Rocco', role: 'Surveyor', range: [-13, -2], skin: '#a86b3c', shirt: '#3f8f8a', pants: '#3a3226', hat: 'cap', hatColor: '#2b2f36' },
+];
