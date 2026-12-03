@@ -320,7 +320,7 @@ const UI = {
         kicker: N.isHost ? 'YOU ARE HOSTING' : 'IN A ROOM', title: N.mode === 'shared' ? 'Shared mine' : 'Own plots',
         html: `<div class="net-code"><small>Room code</small><b>${E(N.code)}</b><button class="btn" data-act="netCopy">Copy code</button></div>
           <p class="note">${N.mode === 'shared'
-            ? (N.isHost ? 'Everyone digs in your claim together. Each player keeps their own money, tools and backpack.' : 'You are digging in the host\'s claim. Your money, tools and upgrades are yours, and your own claim is saved and waiting for you.')
+            ? (N.isHost ? 'Your friends play your game with you: one shared money pot, the same tools, upgrades, plots and Auto-Miners. Whatever anyone sells or buys counts for the whole team.' : 'You play on the host\'s game as a team: shared money, tools, upgrades and plots. What you sell or buy counts for everyone. Your own save is kept safe and comes back when you leave.')
             : 'Everyone digs in their own claim. Walk right past your fence to visit your friends\' claims and watch them dig.'}
             ${N.pub && N.isHost ? ' This room is public: anyone online can see it in the list.' : N.isHost ? ' This room is private: friends join with the code.' : ''}</p>
           <div class="net-players">${rows}${empty}</div>
@@ -338,7 +338,7 @@ const UI = {
         <label class="net-name">Your name <input id="net-name" maxlength="16" autocomplete="off" value="${E(N.name)}" placeholder="Miner"></label>
         <div class="net-cols">
           <section><h3>Host a room</h3>
-            <div class="segs">${seg('netMode', 'shared', N.choice.mode === 'shared', 'Shared mine', 'Everyone digs in your claim')}${seg('netMode', 'own', N.choice.mode === 'own', 'Own plots', 'Everyone digs their own claim')}</div>
+            <div class="segs">${seg('netMode', 'shared', N.choice.mode === 'shared', 'Shared mine', 'One team: your mine, money & upgrades')}${seg('netMode', 'own', N.choice.mode === 'own', 'Own plots', 'Everyone plays their own save')}</div>
             <div class="segs">${seg('netVis', 'public', N.choice.pub, 'Public', 'Shows in the list')}${seg('netVis', 'private', !N.choice.pub, 'Private', 'Join with the code')}</div>
             <button class="btn buy big" data-act="netHost" ${joining ? 'disabled' : ''}>${joining ? 'Connecting…' : 'Host room'}</button>
           </section>
@@ -347,7 +347,7 @@ const UI = {
             <h3>Public rooms</h3><div class="net-rooms">${hosts}</div>
           </section>
         </div>
-        <p class="note">Up to ${NET_MAX} players per room. Everyone keeps their own money, tools and save.${N.env === 'web' ? ' Public rooms can take a few seconds to show up.' : ''}</p>`,
+        <p class="note">Up to ${NET_MAX} players per room. In a shared mine the whole team uses the host's money and upgrades; your own save waits for you.${N.env === 'web' ? ' Public rooms can take a few seconds to show up.' : ''}</p>`,
     };
   },
   panel_welcome(opts) {

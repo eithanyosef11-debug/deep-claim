@@ -434,6 +434,7 @@ const Game = {
     const payout = Math.floor(total * (1 + 0.1 * G.up.market));
     G.inv = {};
     G.money += payout; G.totalEarned += payout; G.stats.sold++;
+    if (Net.teamGuest()) Net.teamTx('earn', '', payout); // a team guest's sale fills the team's money
     const record = payout > G.bestSale && G.stats.sold > 1;
     if (payout > G.bestSale) G.bestSale = payout;
     const B = BUILDINGS.sell, stand = { x: (B.x + B.w / 2) * TILE, y: -100 };
@@ -488,6 +489,7 @@ const Game = {
     if (!this.atBuilding('shop')) { UI.toast('Visit the Equipment Shop to buy tools.', 'warn'); return; }
     if (!this.spend(T.price)) return;
     G.tools.push(i); G.equipped = i;
+    if (Net.teamGuest()) Net.teamTx('tool', i, T.price);
     Player.newToolT = 2.5; Player.mine.phase = 0;
     this.celebrate(btn);
     FX.text(Player.x, Player.y - 90, 'NEW TOOL!', '#ffd23f', 28, 1.6, { outline: '#3a2600' });
@@ -504,6 +506,7 @@ const Game = {
     if (!this.atBuilding(where)) { UI.toast(`Visit the ${BUILDINGS[where].name} to buy this.`, 'warn'); return; }
     if (!this.spend(upgradeCost(k, lvl))) return;
     G.up[k]++;
+    if (Net.teamGuest()) Net.teamTx('up', k, upgradeCost(k, lvl), lvl);
     if (k === 'luck') World.setLuck(G.up.luck);
     this.celebrate(btn, ['#62f0ff', '#b26bff', '#ffffff', '#3dff7a']);
     UI.toast(`${u.name} → level ${G.up[k]}`, 'good');
@@ -515,13 +518,18 @@ const Game = {
     if (!machineUnlocked(n)) { Sfx.deny(); UI.toast(`Own a ${MACHINE_MODELS[n - 1].name} first.`, 'warn'); return; }
     if (!this.atBuilding('workshop')) { UI.toast('Visit the Machine Workshop to buy Auto-Miners.', 'warn'); return; }
     if (!this.spend(machinePrice(n))) return;
+    if (Net.teamGuest()) {
+      // bought for the team: it appears in the host's Workshop
+      Net.teamTx('mach', n, machinePrice(n));
+      this.celebrate(btn, ['#ffd76a', '#ffb43a', '#ffffff']);
+      UI.toast(`${MACHINE_MODELS[n].name} bought for the team! The host installs it from the Workshop.`, 'good');
+      UI.renderPanel(true);
+      return;
+    }
     const m = Machines.create(n);
     G.machines.push(m);
     this.celebrate(btn, ['#ffd76a', '#ffb43a', '#ffffff']);
-    if (Net.guestShared()) {
-      UI.toast(`${MACHINE_MODELS[n].name} bought! It waits in your workshop until you are back in your own claim.`, 'good');
-      UI.renderPanel(true);
-    } else if (!Player.carrying) {
+    if (!Player.carrying) {
       m.state = 'carried'; Player.carrying = m;
       UI.close();
       UI.toast(`${MACHINE_MODELS[n].name} bought! Carry it to a plot and press E over the hole.`, 'good');
@@ -538,7 +546,7 @@ const Game = {
     const m = G.machines.find((q) => q.id === id);
     if (!m || m.state !== 'storage' || Player.carrying) return;
     if (!this.atBuilding('workshop')) return;
-    if (Net.guestShared()) { Sfx.deny(); UI.toast("You can only install Auto-Miners in your own claim. Leave the room to use it.", 'warn'); return; }
+    if (Net.guestShared()) { Sfx.deny(); UI.toast("The host installs the team's Auto-Miners.", 'warn'); return; }
     m.state = 'carried'; Player.carrying = m;
     UI.close(); Sfx.clank();
     UI.toast('Carrying an Auto-Miner. Walk to a plot and press E over the hole.', 'info');
@@ -559,9 +567,9 @@ const Game = {
   buyPlot(btn) {
     const i = G.plotsOwned, P = PLOTS[i];
     if (!P) return;
-    if (Net.guestShared()) { Sfx.deny(); UI.toast('In a shared mine only the host can buy plots.', 'warn'); return; }
     if (!this.spend(P.price)) return;
     G.plotsOwned++;
+    if (Net.teamGuest()) Net.teamTx('plot', '', P.price, i);
     R.gate = { plot: i, t: 0 };
     UI.close();
     Sfx.unlock();
@@ -605,6 +613,44 @@ const Game = {
     const map = { surface: -1, deepest: World.plots[p].maxDug, up1: cur - 1, up10: cur - 10, down1: cur + 1, down10: cur + 10 };
     if (arg === 'exit') { this.exitElevator(); return; }
     if (map[arg] !== undefined) Elevators.goTo(p, map[arg]);
+  },
+
+  /* ---------------- team rooms (host): a friend bought or sold for the team ---------------- */
+  teamExec(who, kind, arg, amt, lvl) {
+    const ok = (price) => isFinite(price) && price >= 0 && G.money >= price;
+    if (kind === 'earn') {
+      if (!(amt > 0 && isFinite(amt))) return;
+      G.money += amt; G.totalEarned += amt;
+      UI.toast(`${who} sold for ${money(amt)}!`, 'good');
+    } else if (kind === 'up') {
+      const u = UPGRADES[arg];
+      if (!u || G.up[arg] !== lvl || lvl >= u.max) return;
+      const price = upgradeCost(arg, lvl);
+      if (!ok(price)) return;
+      G.money -= price; G.up[arg]++;
+      if (arg === 'luck') World.setLuck(G.up.luck);
+      UI.toast(`${who} bought ${u.name} level ${G.up[arg]} for the team!`, 'good');
+    } else if (kind === 'tool') {
+      const T = TOOLS[arg];
+      if (!T || G.tools.includes(arg) || !ok(T.price)) return;
+      G.money -= T.price; G.tools.push(arg);
+      UI.toast(`${who} bought ${T.name} for the team!`, 'good');
+    } else if (kind === 'plot') {
+      const P = PLOTS[lvl];
+      if (!P || G.plotsOwned !== lvl || !ok(P.price)) return;
+      G.money -= P.price; G.plotsOwned++;
+      R.gate = { plot: lvl, t: 0 }; Sfx.unlock(); UI.plotBanner(P, lvl);
+      UI.toast(`${who} bought ${P.name} for the team!`, 'good');
+    } else if (kind === 'mach') {
+      const mk = arg | 0;
+      if (!MACHINE_MODELS[mk] || !machineUnlocked(mk)) return;
+      const price = machinePrice(mk);
+      if (!ok(price)) return;
+      G.money -= price; G.machines.push(Machines.create(mk));
+      UI.toast(`${who} bought a ${MACHINE_MODELS[mk].name} for the team! It's in your Workshop.`, 'good');
+    } else return;
+    if (UI.panel) UI.renderPanel(true);
+    Save.save(true);
   },
 
   /* ---------------- navigation ---------------- */
@@ -654,7 +700,6 @@ const Game = {
       if (G.plotsOwned < PLOT_COUNT) {
         const gx = World.x0(G.plotsOwned) * TILE;
         if (Math.abs(P.x - gx) < 1.7 * TILE) {
-          if (Net.guestShared()) return { text: 'Only the host can buy plots in a shared mine', act: () => {}, hint: true };
           return { text: `Buy Plot ${G.plotsOwned + 1} for ${money(PLOTS[G.plotsOwned].price)}`, act: () => UI.open('gate'), wx: gx + 52, wy: -170 };
         }
       }

@@ -22,7 +22,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0,
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [],
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -131,7 +131,7 @@ const Net = {
     if (this.mode === 'shared') this.enterShared(host.presence);
     this.listen();
     this.push(true);
-    UI.toast(this.mode === 'shared' ? `Joined ${String(host.presence.nm || 'the host').slice(0, 16)}'s shared mine! Your money and tools stay yours.` : `Joined room ${code}! Your friends' claims are to the right of yours.`, 'good');
+    UI.toast(this.mode === 'shared' ? `Joined ${String(host.presence.nm || 'the host').slice(0, 16)}'s team! You share their money, tools and upgrades. Your own save is kept safe.` : `Joined room ${code}! Your friends' claims are to the right of yours.`, 'good');
     UI.renderPanel(true);
   },
   fail(msg) { this.state = this.room ? 'ready' : 'unavailable'; this.msg = msg; this.nr = null; UI.renderPanel(true); },
@@ -146,7 +146,7 @@ const Net = {
     if (Player.x >= ROW_SPAN * TILE) { Player.x = -3 * TILE; Player.y = 0; Player.vx = 0; Player.vy = 0; }
     await this.dropRoom();
     this.state = this.room ? 'ready' : 'unavailable';
-    this.remotes.clear(); this.rows = []; this.sent = {}; this.breaks = []; this.me = null;
+    this.remotes.clear(); this.rows = []; this.sent = {}; this.breaks = []; this.me = null; this.txSeen = {};
     this.code = null; this.isHost = false; this.mode = null;
     if (wasShared) this.leaveShared();
     this.lobbyPresence();
@@ -161,22 +161,28 @@ const Net = {
     if (Player.carrying) { Player.carrying.state = 'storage'; Player.carrying.plot = -1; Player.carrying = null; }
     Player.inElev = -1;
     Save.save(true);
-    this.stash = Save.serialize();
+    this.stash = JSON.parse(JSON.stringify(Save.serialize()));
     this.stashAt = Date.now();
     World.load(World.parseDug(hp.dg));
-    World.setLuck(G.up.luck);
     Elevators.init();
     G.machines = [];
+    G.inv = {};
     G.plotsOwned = clamp(hp.ow | 0, 1, PLOT_COUNT);
+    // the team plays on the host's money, tools and upgrades
+    this.tm = hp.tm && typeof hp.tm === 'object' ? hp.tm : null; this.txs = []; this.txId = 0;
+    this.teamApply(true);
+    UI.moneyDisp = G.money;
     Player.x = -3 * TILE; Player.y = 0; Player.vx = 0; Player.vy = 0; Player.dmg.clear();
     G.nav = null;
   },
   /* the save to write while you are a guest in someone else's mine */
   stashedSave() {
+    // money, tools and upgrades belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
-    for (const k of ['money', 'totalEarned', 'bestSale', 'tools', 'equipped', 'up', 'inv', 'discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
-    // Auto-Miners bought while visiting wait in your workshop
-    s.machines = (s.machines || []).concat(G.machines.map((m) => ({ mk: m.mk, plot: -1, state: 'storage', x: 0, mined: m.mined, earned: m.earned, rate: m.rate })));
+    for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
+    // anything still in your backpack comes home with you
+    s.inv = s.inv || {};
+    for (const k in G.inv) { const e = G.inv[k]; const o = s.inv[k] || (s.inv[k] = { n: 0, v: 0 }); o.n += e.n; o.v += e.v; }
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();
     return s;
@@ -184,14 +190,61 @@ const Net = {
   leaveShared() {
     const d = this.stashedSave();
     this.stash = null;
-    const money0 = UI.moneyDisp;
+    this.tm = null; this.txs = []; this.teamMo = [];
     Save.apply(d);
     G.started = true;
     Sfx.setMuted(G.settings.mute);
-    UI.moneyDisp = money0;
+    UI.moneyDisp = G.money;
     Game.offlineProgress(d);
   },
   guestShared() { return this.state === 'in' && this.mode === 'shared' && !this.isHost; },
+
+  /* ---------------- team progress (shared mine): one wallet, one set of tools and upgrades: the host's ---------------- */
+  team() { return this.state === 'in' && this.mode === 'shared'; },
+  teamGuest() { return !!this.stash && this.team() && !this.isHost; },
+  teamMachines(mk) { return this.teamMo[mk] | 0; },
+  /* a guest's buy or sale: shown right away, done for real by the host */
+  teamTx(kind, arg, amt, lvl) {
+    this.txs.push([++this.txId, kind, arg, Math.floor(amt), lvl === undefined ? -1 : lvl]);
+    this.teamApply();
+    this.sendT = 0;
+  },
+  /* what a guest sees = the host's team state + their own buys still on the way */
+  teamApply(first) {
+    const tm = this.tm;
+    if (!tm) return;
+    const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
+    const ack = tm.ak && this.me ? num(tm.ak['p_' + this.me], 0) : 0;
+    this.txs = this.txs.filter((t) => t[0] > ack);
+    let cash = num(tm.m), ow = clamp(num(tm.ow, 1) | 0, 1, PLOT_COUNT);
+    const up = {}, tools = new Set(Array.isArray(tm.tl) ? tm.tl.filter((i) => Number.isInteger(i) && i >= 0 && i < TOOLS.length) : [0]);
+    for (const k in G.up) up[k] = clamp(num(tm.up && tm.up[k]) | 0, 0, UPGRADES[k].max);
+    const mo = Array.isArray(tm.mo) ? tm.mo.map((v) => num(v) | 0) : [];
+    for (const [, kind, arg, amt] of this.txs) {
+      if (kind === 'earn') { cash += amt; continue; }
+      cash -= amt;
+      if (kind === 'up' && up[arg] !== undefined) up[arg]++;
+      else if (kind === 'tool') tools.add(arg);
+      else if (kind === 'plot') ow = Math.min(PLOT_COUNT, ow + 1);
+      else if (kind === 'mach') mo[arg] = (mo[arg] | 0) + 1;
+    }
+    tools.add(0);
+    if (!first && ow > G.plotsOwned) { R.gate = { plot: ow - 1, t: 0 }; Sfx.unlock(); UI.plotBanner(PLOTS[ow - 1], ow - 1); }
+    G.money = Math.max(0, cash);
+    Object.assign(G.up, up);
+    G.tools = [...tools].sort((a, b) => a - b);
+    if (!G.tools.includes(G.equipped)) G.equipped = G.tools[G.tools.length - 1];
+    G.plotsOwned = ow;
+    this.teamMo = mo;
+    World.setLuck(G.up.luck);
+  },
+  teamState() {
+    const mo = MACHINE_MODELS.map((M, mk) => G.machines.filter((m) => m.mk === mk).length);
+    while (mo.length && !mo[mo.length - 1]) mo.pop();
+    const ak = {};
+    for (const peer in this.txSeen) if (this.remotes.has(peer)) ak['p_' + peer] = this.txSeen[peer];
+    return { m: Math.floor(G.money), up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak };
+  },
 
   /* ---------------- room peers ---------------- */
   listen() {
@@ -256,7 +309,17 @@ const Net = {
     r.rx = num(p.x); r.ry = num(p.y);
     if (this.mode === 'shared') {
       if (typeof p.dg === 'string' && p.dg !== r.dg) { r.dg = p.dg; World.mergeDug(World.parseDug(p.dg)); }
-      if (r.role === 'host' && !this.isHost) G.plotsOwned = clamp(num(p.ow, 1) | 0, 1, PLOT_COUNT);
+      if (r.role === 'host' && !this.isHost && this.stash) {
+        if (p.tm && typeof p.tm === 'object') { this.tm = p.tm; this.teamApply(); }
+        else G.plotsOwned = clamp(num(p.ow, 1) | 0, 1, PLOT_COUNT);
+      }
+      if (this.isHost && r.role === 'guest' && Array.isArray(p.tx)) {
+        for (const t of p.tx.slice(-40)) {
+          if (!Array.isArray(t) || !(num(t[0]) > (this.txSeen[r.peer] || 0))) continue;
+          this.txSeen[r.peer] = num(t[0]);
+          Game.teamExec(r.name, String(t[1]), typeof t[2] === 'number' ? t[2] : String(t[2]), num(t[3]), num(t[4], -1));
+        }
+      }
     } else {
       r.owned = clamp(num(p.ow, 1) | 0, 1, PLOT_COUNT);
       if (typeof p.dg === 'string' && p.dg !== r.dg) { r.dg = p.dg; r.plots = World.buildPlots(World.parseDug(p.dg)); }
@@ -380,6 +443,10 @@ const Net = {
       el: Player.inElev, cr: Player.carrying ? 1 : 0, bk: this.breaks.slice(-32),
     };
     if (this.isHost) st.mode = this.mode;
+    if (this.mode === 'shared') {
+      if (this.isHost) st.tm = this.teamState();
+      else st.tx = this.txs.slice(-40);
+    }
     if (all || this.slowDue) {
       // claims and machines: only yours count (a guest in a shared mine sends the dug cells they see)
       if (this.mode === 'own' || this.isHost) { st.ow = G.plotsOwned; st.mc = this.machText(); }

@@ -120,7 +120,7 @@ const toolDamage = (toolIdx, strength) => TOOLS[toolIdx].power * (1 + 0.15 * str
 const toolDps = (toolIdx, strength) => toolDamage(toolIdx, strength) * TOOLS[toolIdx].rate;
 const machineDps = (mk, overdrive) => MACHINE_MODELS[Math.min(mk, MACHINE_MODELS.length - 1)].dps * (1 + 0.25 * overdrive);
 /* every model can be bought any number of times; each copy you already own makes the next one 25% pricier */
-const machinesOwned = (mk) => G.machines.filter((m) => m.mk === mk).length;
+const machinesOwned = (mk) => (typeof Net !== 'undefined' && Net.teamGuest() ? Net.teamMachines(mk) : G.machines.filter((m) => m.mk === mk).length);
 const machinePrice = (mk, owned = machinesOwned(mk)) => Math.floor(MACHINE_MODELS[mk].price * Math.pow(1.25, owned));
 const machineUnlocked = (mk) => mk === 0 || machinesOwned(mk - 1) > 0;
 
