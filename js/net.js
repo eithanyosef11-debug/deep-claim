@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 4;
+const GAME_VER = 5;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -245,18 +245,18 @@ const Net = {
     return into;
   },
   machList() {
-    const code = (m) => (m.state === 'storage' ? 0 : m.state === 'working' ? 1 : m.state === 'carried' || m.state === 'raising' ? 3 : 2);
-    return G.machines.slice(0, 24).map((m) => `${m.mk}.${code(m)}.${m.plot}.${(m.rate || 0).toPrecision(4)}.${m.mined | 0}`).join(',');
+    const code = (m) => (m.state === 'storage' ? 0 : m.state === 'working' ? 1 : m.state === 'away' ? 4 : m.state === 'carried' || m.state === 'raising' ? 3 : 2);
+    return G.machines.slice(0, 24).map((m) => `${m.id}.${m.mk}.${code(m)}.${m.plot}.${(m.rate || 0).toPrecision(4)}.${m.mined | 0}`).join(',');
   },
   parseMl(txt) {
-    const st = ['storage', 'working', 'starting', 'carried'];
+    const st = ['storage', 'working', 'starting', 'carried', 'away'];
     if (typeof txt !== 'string' || !txt) return [];
     return txt.split(',').slice(0, 24).map((q) => {
       const a = q.split('.');
-      // rate may carry a decimal point: mk.state.plot.<rate>.mined
-      const mk = a[0] | 0, s = a[1] | 0, plot = a[2] | 0, mined = +a[a.length - 1], rate = +a.slice(3, a.length - 1).join('.');
+      // rate may carry a decimal point: id.mk.state.plot.<rate>.mined
+      const id = a[0] | 0, mk = a[1] | 0, s = a[2] | 0, plot = a[3] | 0, mined = +a[a.length - 1], rate = +a.slice(4, a.length - 1).join('.');
       if (!MACHINE_MODELS[mk]) return null;
-      return { id: -1, mk, state: st[s] || 'storage', plot: clamp(plot, -1, PLOT_COUNT - 1), rate: isFinite(rate) ? rate : 0, mined: isFinite(mined) ? mined : 0 };
+      return { id, mk, state: st[s] || 'storage', plot: clamp(plot, -1, PLOT_COUNT - 1), rate: isFinite(rate) ? rate : 0, mined: isFinite(mined) ? mined : 0 };
     }).filter(Boolean);
   },
   /* what a guest sees = the host's team state + their own buys still on the way */
@@ -292,14 +292,33 @@ const Net = {
     G.inv = inv;
     this.teamMl = this.parseMl(tm.ml);
     this.teamMo = mo;
+    // carrying a team Auto-Miner: the host has to agree it's ours
+    const c = Player.carrying;
+    if (c && c.team && !this.txs.some((t) => (t[1] === 'grab' || t[1] === 'lift') && t[2] === c.id) && !(tm.ab && tm.ab[c.id] === 'p_' + this.me)) {
+      Player.carrying = null;
+      UI.toast('A friend got to that Auto-Miner first.', 'warn');
+    }
     World.setLuck(G.up.luck);
+  },
+  /* a team Auto-Miner in a guest's arms (the real one stays with the host) */
+  teamProxy(e) {
+    const m = Machines.create(e.mk);
+    m.id = e.id; m.team = true; m.state = 'carried';
+    return m;
+  },
+  teamFind(fn) { return this.teamMl.find(fn); },
+  teamExecPeer(r, t) {
+    const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
+    Game.teamExec(r.name, String(t[1]), typeof t[2] === 'number' ? t[2] : String(t[2]), num(t[3]), num(t[4], -1), r.peer);
   },
   teamState() {
     const mo = MACHINE_MODELS.map((M, mk) => G.machines.filter((m) => m.mk === mk).length);
     while (mo.length && !mo[mo.length - 1]) mo.pop();
     const ak = {};
     for (const peer in this.txSeen) if (this.remotes.has(peer)) ak['p_' + peer] = this.txSeen[peer];
-    return { m: Math.floor(G.money), up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, iv: this.invText(G.inv), ml: this.machList() };
+    const ab = {};
+    for (const m of G.machines) if (m.state === 'away' && m.by) ab[m.id] = 'p_' + m.by;
+    return { m: Math.floor(G.money), up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, ab, iv: this.invText(G.inv), ml: this.machList() };
   },
 
   /* ---------------- room peers ---------------- */
@@ -321,7 +340,11 @@ const Net = {
     const list = order.slice(0, NET_MAX).filter((p) => !p.sameTab);
     const stand = this.mode === 'own' && this.me ? this.myRowRef() : null;
     const keep = new Set(list.map((p) => p.peer));
-    for (const [peer, r] of this.remotes) if (!keep.has(peer)) { this.remotes.delete(peer); UI.toast(`${r.name} left the room`, 'info'); }
+    for (const [peer, r] of this.remotes) {
+      if (keep.has(peer)) continue;
+      this.remotes.delete(peer); UI.toast(`${r.name} left the room`, 'info');
+      if (this.isHost) for (const m of G.machines) if (m.state === 'away' && m.by === peer) { m.state = 'storage'; m.plot = -1; m.by = null; }
+    }
     // friends' claims line up to the right of yours in join order
     this.rows = this.mode === 'own' ? list.map((p) => p.peer) : [];
     // standing on a friend's claim while the line-up changes: stay on that claim, or go home if they left
@@ -377,7 +400,7 @@ const Net = {
         for (const t of p.tx.slice(-40)) {
           if (!Array.isArray(t) || !(num(t[0]) > (this.txSeen[r.peer] || 0))) continue;
           this.txSeen[r.peer] = num(t[0]);
-          Game.teamExec(r.name, String(t[1]), typeof t[2] === 'number' ? t[2] : String(t[2]), num(t[3]), num(t[4], -1));
+          this.teamExecPeer(r, t);
         }
       }
     } else {

@@ -1017,7 +1017,7 @@ const R = {
   /* ---------------- machines ---------------- */
   drawMachines(x, vb, t) {
     for (const m of G.machines) {
-      if (m.state === 'storage' || m.state === 'carried') continue;
+      if (m.state === 'storage' || m.state === 'carried' || m.state === 'away') continue;
       if (!this.isVisible(m.x, m.y - 60, 200) && !(m.plot >= 0 && this.isVisible(Machines.holeCenter(m.plot), 0, 200))) continue;
       const M = MACHINE_MODELS[Math.min(m.mk, MACHINE_MODELS.length - 1)];
       // cable to the gantry pulley

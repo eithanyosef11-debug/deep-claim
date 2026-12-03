@@ -336,7 +336,7 @@ const Machines = {
     let sound = 0;
     for (const m of G.machines) {
       m.t += dt;
-      if (m.state === 'carried' || m.state === 'storage') continue;
+      if (m.state === 'carried' || m.state === 'storage' || m.state === 'away') continue;
       const vis = R.isVisible(m.x, m.y - 40, 160);
       if (m.state === 'lowering') {
         m.phaseT += dt;

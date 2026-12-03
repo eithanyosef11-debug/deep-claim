@@ -216,7 +216,7 @@ const UI = {
     const fleet = (team ? Net.teamMl : G.machines).map((m) => {
       const MM = MACHINE_MODELS[m.mk];
       let st, act = '';
-      if (m.state === 'storage' && team) st = 'In storage · the host places it in a plot';
+      if (m.state === 'away') st = team ? 'Carried by a friend' : `Carried by ${(Net.remotes.get(m.by) || {}).name || 'a friend'}`;
       else if (m.state === 'storage') { st = 'In storage'; act = here && !Player.carrying ? `<button class="btn" data-act="carry" data-arg="${m.id}">Carry</button>` : ''; }
       else if (m.state === 'carried' || m.state === 'raising') st = 'Being carried';
       else st = `Digging Plot ${m.plot + 1} · ${Math.max(0, World.plots[m.plot].clearedTo)} m · ${moneyShort(m.rate)}/s`;
@@ -502,6 +502,7 @@ const UI = {
       if (m.state === 'working') { st = `Plot ${m.plot + 1} · ${fmtNum(World.plots[m.plot].clearedTo)} m`; cls = 'on'; }
       else if (m.state === 'lowering' || m.state === 'starting') { st = 'Starting up…'; cls = 'warm'; }
       else if (m.state === 'carried' || m.state === 'raising') { st = 'Carried · press E at a plot'; cls = 'warm'; }
+      else if (m.state === 'away') st = 'Carried by a friend';
       else st = 'In storage at the Workshop';
       const rate = m.state === 'working' && m.rate > 0 ? `<b>+${moneyShort(m.rate)}/s</b>` : '';
       return `<div class="m-row ${cls}"><i></i><div><div class="m-name">${M.name.replace('Auto-Miner ', '')}</div><div class="m-st">${st}</div></div>${rate}</div>`;

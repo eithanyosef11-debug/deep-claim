@@ -74,8 +74,8 @@ const Save = {
       inv: G.inv, discovered: G.discovered, stats: G.stats, settings: G.settings, time: G.time,
       plots: World.serialize(),
       machines: G.machines.map((m) => ({
-        mk: m.mk, plot: m.state === 'storage' || m.state === 'carried' || m.state === 'raising' ? -1 : m.plot,
-        state: m.state === 'carried' || m.state === 'raising' ? 'carried' : m.state === 'storage' ? 'storage' : 'working',
+        mk: m.mk, plot: m.state === 'storage' || m.state === 'away' || m.state === 'carried' || m.state === 'raising' ? -1 : m.plot,
+        state: m.state === 'carried' || m.state === 'raising' ? 'carried' : m.state === 'storage' || m.state === 'away' ? 'storage' : 'working',
         x: m.x, mined: m.mined, earned: m.earned, rate: m.rate,
       })),
       player: { x: Player.x, y: Player.y, inElev: Player.inElev, facing: Player.facing },
@@ -193,6 +193,8 @@ const Game = {
     window.addEventListener('beforeunload', () => Save.save(true));
     document.addEventListener('visibilitychange', () => { if (document.hidden) Save.save(true); });
     requestAnimationFrame((ts) => this.loop(ts));
+    // browsers stop drawing hidden tabs: keep the Auto-Miners digging anyway
+    setInterval(() => this.bgTick(), 250);
     this.loadSave(hotData);
   },
   /* find this player's save (their account first, then this browser), newest wins */
@@ -291,7 +293,32 @@ const Game = {
   },
   after(delay, fn) { this.timers.push({ t: delay, fn }); },
 
+  /* the tab is hidden (or minimized): no frames come, so run the parts that keep earning */
+  bgTick() {
+    const now = performance.now();
+    if (now - (this.frameAt || 0) < 400) { this.bgLast = now; return; }
+    const total = clamp((now - (this.bgLast || now)) / 1000, 0, 120);
+    this.bgLast = now;
+    if (!G.started || total <= 0) return;
+    try {
+      const step = total > 10 ? 0.1 : 0.05;
+      for (let el = total; el > 1e-6; el -= step) {
+        const dt = Math.min(step, el);
+        G.clock += dt;
+        Elevators.update(dt);
+        Machines.update(dt);
+      }
+      G.time = (G.time + total / DAY_LENGTH) % 1;
+      G.stats.playTime += total;
+      Net.update(Math.min(total, 1));
+      // effects nobody can see would just pile up
+      FX.list.length = 0; FX.items.length = 0;
+      this.autosaveT -= total;
+      if (this.autosaveT <= 0) { this.autosaveT = 10; Save.save(); }
+    } catch (e) { console.error(e); }
+  },
   loop(ts) {
+    this.frameAt = performance.now();
     const raw = Math.min(0.05, (ts - (this.lastTs || ts)) / 1000);
     this.lastTs = ts;
     this.t += raw;
@@ -544,10 +571,18 @@ const Game = {
     Save.save(true);
   },
   carryFromStorage(id) {
+    if (Net.teamGuest()) {
+      const e = Net.teamFind((q) => q.id === id);
+      if (!e || e.state !== 'storage' || Player.carrying || !this.atBuilding('workshop')) return;
+      Net.teamTx('grab', id, 0);
+      Player.carrying = Net.teamProxy(e);
+      UI.close(); Sfx.clank();
+      UI.toast('Carrying a team Auto-Miner. Walk to a plot and press E over the hole.', 'info');
+      return;
+    }
     const m = G.machines.find((q) => q.id === id);
     if (!m || m.state !== 'storage' || Player.carrying) return;
     if (!this.atBuilding('workshop')) return;
-    if (Net.guestShared()) { Sfx.deny(); UI.toast("The host installs the team's Auto-Miners.", 'warn'); return; }
     m.state = 'carried'; Player.carrying = m;
     UI.close(); Sfx.clank();
     UI.toast('Carrying an Auto-Miner. Walk to a plot and press E over the hole.', 'info');
@@ -555,6 +590,7 @@ const Game = {
   storeMachine() {
     const m = Player.carrying;
     if (!m) return;
+    if (m.team) { Net.teamTx('store', m.id, 0); Player.carrying = null; Sfx.clank(); UI.toast('Auto-Miner stored at the Workshop.', 'info'); return; }
     m.state = 'storage'; m.plot = -1; Player.carrying = null;
     Sfx.clank(); UI.toast('Auto-Miner stored at the Workshop.', 'info');
     Save.save();
@@ -562,6 +598,13 @@ const Game = {
   installMachine(p) {
     const m = Player.carrying;
     if (!m) return;
+    if (m.team) {
+      Net.teamTx('place', m.id, Math.round(Player.x), p);
+      Player.carrying = null;
+      Sfx.whoosh(); Sfx.clank();
+      UI.toast(`Lowering ${MACHINE_MODELS[m.mk].name} into Plot ${p + 1}…`, 'info');
+      return;
+    }
     Machines.install(m, p);
     UI.toast(`Lowering ${MACHINE_MODELS[m.mk].name} into Plot ${p + 1}…`, 'info');
   },
@@ -617,8 +660,28 @@ const Game = {
   },
 
   /* ---------------- team rooms (host): a friend bought or sold for the team ---------------- */
-  teamExec(who, kind, arg, amt, lvl) {
+  teamExec(who, kind, arg, amt, lvl, peer) {
     const ok = (price) => isFinite(price) && price >= 0 && G.money >= price;
+    if (kind === 'grab' || kind === 'lift' || kind === 'place' || kind === 'store') {
+      const m = G.machines.find((q) => q.id === arg);
+      if (!m) return;
+      const name = MACHINE_MODELS[m.mk].name;
+      if ((kind === 'grab' && m.state === 'storage') || (kind === 'lift' && m.state === 'working')) {
+        if (m === Player.carrying) return;
+        m.state = 'away'; m.by = peer; m.plot = -1; m.tc = -1; m.ext = 0; m.drillT = 0;
+        UI.toast(`${who} ${kind === 'lift' ? 'winched up' : 'picked up'} ${name}.`, 'info');
+      } else if (m.state === 'away' && m.by === peer && kind === 'store') {
+        m.state = 'storage'; m.by = null;
+      } else if (m.state === 'away' && m.by === peer && kind === 'place' && lvl >= 0 && lvl < G.plotsOwned) {
+        m.by = null; m.plot = lvl; m.state = 'lowering'; m.phaseT = 0; m.vy = 0;
+        m.x0 = clamp(amt, World.hole0(lvl) * TILE, World.shaft(lvl) * TILE); m.y0 = -106; m.x = m.x0; m.y = m.y0;
+        m.lights = 0; m.tc = -1;
+        UI.toast(`${who} is lowering ${name} into Plot ${lvl + 1}.`, 'info');
+      } else return;
+      if (UI.panel) UI.renderPanel(true);
+      Save.save(true);
+      return;
+    }
     if (kind === 'bag') {
       Net.parseInv(String(arg), G.inv);
       return; // quiet, it happens all the time
@@ -723,6 +786,11 @@ const Game = {
           return { text: 'Call the elevator', act: () => Elevators.goTo(p, -1), wx: sx, wy: -110 };
         }
         const wx = (World.shaft(p) + 1) * TILE + 64;
+        if (Net.teamGuest()) {
+          const e = Net.teamFind((q) => q.plot === p && q.state === 'working');
+          if (e && Math.abs(P.x - wx) < 60) return { text: `Winch up ${MACHINE_MODELS[e.mk].name}`, act: () => { Net.teamTx('lift', e.id, 0); Player.carrying = Net.teamProxy(e); Sfx.clank(); UI.toast(`Winched up ${MACHINE_MODELS[e.mk].name}! Carry it to any plot and press E.`, 'info'); }, wx, wy: -110 };
+          continue;
+        }
         const mach = Machines.inPlot(p);
         if (mach && mach.state === 'working' && Math.abs(P.x - wx) < 60) return { text: `Winch up ${MACHINE_MODELS[mach.mk].name}`, act: () => Machines.retrieve(mach), wx, wy: -110 };
       }
