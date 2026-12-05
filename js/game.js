@@ -705,6 +705,16 @@ const Game = {
     } else if (kind === 'prog') {
       Progress.teamProg(arg, amt); // a friend's digging: team XP and contract progress
       return;
+    } else if (kind === 'mylv') {
+      // a friend joined: the team plays at the highest level of anyone in it
+      const L = clamp(amt | 0, 1, MAX_LEVEL), xp = Math.max(0, +arg || 0);
+      if (L > G.level) {
+        for (let q = G.level + 1; q <= L; q++) Progress.ups.push(q);
+        G.level = L; G.xp = L >= MAX_LEVEL ? 0 : Math.min(xp, xpNeed(L) - 1);
+        UI.toast(`${who} is level ${L}: the whole team is now level ${L}!`, 'good');
+        Save.save(true);
+      } else if (L === G.level && xp > G.xp && L < MAX_LEVEL) G.xp = Math.min(xp, xpNeed(L) - 1);
+      return;
     } else if (kind === 'claim') {
       Progress.claim(arg | 0, null, who);
       return;

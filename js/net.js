@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 9;
+const GAME_VER = 10;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -182,6 +182,8 @@ const Net = {
     this.tm = hp.tm && typeof hp.tm === 'object' ? hp.tm : null; this.txs = []; this.txId = 0;
     this.prog = { xp: 0, dig: 0, ore: {} }; this.seenDone = null;
     this.teamApply(true);
+    // the team plays at the highest level of anyone in it: tell the host ours
+    this.teamTx('mylv', String(Math.floor(this.stash.xp || 0)), this.stash.level | 0);
     UI.moneyDisp = G.money;
     Player.x = -3 * TILE; Player.y = 0; Player.vx = 0; Player.vy = 0; Player.dmg.clear();
     G.nav = null;
@@ -191,6 +193,8 @@ const Net = {
     // money, tools, upgrades, level and contracts belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
     for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
+    // levels are shared both ways: if the team got higher than you, you keep the team's level
+    if (G.level > (s.level | 0) || (G.level === (s.level | 0) && G.xp > (s.xp || 0))) { s.level = G.level; s.xp = Math.floor(G.xp); }
     // the backpack was the team's too: yours comes back as you left it
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();
@@ -304,7 +308,7 @@ const Net = {
     };
     for (const [, kind, arg, amt] of this.txs) {
       if (kind === 'prog') { addProg(arg, amt); continue; }
-      if (kind === 'skip') continue;
+      if (kind === 'skip' || kind === 'mylv') continue;
       if (kind === 'claim') {
         if (!ct) continue;
         const c = allC().find((q) => q.id === arg);
@@ -341,7 +345,8 @@ const Net = {
     if (pr) {
       addProg(this.progText(this.prog), this.prog.xp);
       const lv = clamp(num(pr.lv, 1) | 0, 1, MAX_LEVEL);
-      if (!first) for (let L = G.level + 1; L <= lv; L++) Progress.ups.push(L); // the team levelled up: everyone gets the banner
+      // the team levelled up: everyone gets the banner (not for climbing back to a level you already had)
+      if (!first) for (let L = Math.max(G.level, this.stash ? this.stash.level | 0 : 0) + 1; L <= lv; L++) Progress.ups.push(L);
       G.level = lv;
       G.xp = lv >= MAX_LEVEL ? 0 : Math.min(Math.max(0, num(pr.xp)) + xpPend * (1 + 0.1 * (G.up.xp | 0)), xpNeed(lv) - 1);
       G.cDone = Math.max(0, num(pr.cd) | 0);
