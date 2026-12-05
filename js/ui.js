@@ -65,6 +65,9 @@ const UI = {
       case 'buyTool': Game.buyTool(+arg, btn); break;
       case 'buyUp': Game.buyUpgrade(arg, btn); break;
       case 'buyMachine': Game.buyMachine(btn, +arg); break;
+      case 'buyWeapon': Game.buyWeapon(+arg, btn); break;
+      case 'equipWeapon': Game.equipWeapon(+arg); break;
+      case 'weaponOff': Game.equipWeapon(-1); break;
       case 'carry': Game.carryFromStorage(+arg); break;
       case 'sellMachine': // two taps, so nobody sells one by accident
         if (btn.dataset.sure) Game.sellMachine(+arg);
@@ -127,7 +130,8 @@ const UI = {
       case 'contracts': return JSON.stringify(Progress.all().map((c) => [c.id, Math.floor(c.have), c.done])) + Math.ceil(G.stats.playTime - G.skipT >= 120 ? 0 : 1);
       case 'rebirth': return [G.rebirths, money(G.runEarned), G.level, Net.state].join('|');
       case 'level': return G.level + '|' + Math.floor((G.xp / xpNeed(G.level)) * 50);
-      case 'equipment': return G.tools.join() + '|' + G.equipped;
+      case 'equipment': return G.tools.join() + '|' + G.equipped + '|' + G.weapons.join() + '|' + G.weapon;
+      case 'armory': return G.weapons.join() + '|' + G.weapon + '|' + atS('armory') + (Net.teamGuest() ? 'g' : '') + WEAPONS.map((W) => (G.money >= W.price ? 1 : 0)).join('');
       case 'shop': return gateLevel() + G.tools.join() + G.equipped + atS('shop') + TOOLS.map((t) => (G.money >= t.price ? 1 : 0)).join('');
       case 'upgrades': return gateLevel() + JSON.stringify(G.up) + atS('upgrades') + Object.keys(UPGRADES).map((k) => (G.money >= upgradeCost(k, G.up[k]) ? 1 : 0)).join('');
       case 'workshop': return gateLevel() + (Net.teamGuest() ? Net.teamMl : G.machines).map((m) => m.state + m.plot + (m.mined >> 6)).join() + atS('workshop') + G.up.overdrive + MACHINE_MODELS.map((M, mk) => (G.money >= machinePrice(mk) ? 1 : 0)).join('') + (G.money >= upgradeCost('overdrive', G.up.overdrive) ? 1 : 0) + (Player.carrying ? 1 : 0);
@@ -188,7 +192,42 @@ const UI = {
     const missing = TOOLS.length - G.tools.length;
     return {
       kicker: 'YOUR TOOLS', title: 'Equipment',
-      html: `<div class="tool-grid">${cards}</div><p class="note">Pick one tool for manual mining. Auto-Miners work on their own and never replace your tool.${missing ? ` ${missing} more tools wait at the Equipment Shop.` : ''}</p>`,
+      html: `<div class="tool-grid">${cards}</div><p class="note">Pick one tool for manual mining. Auto-Miners work on their own and never replace your tool.${missing ? ` ${missing} more tools wait at the Equipment Shop.` : ''}</p>
+        <h3>Weapons</h3>${this.weaponCards()}`,
+    };
+  },
+  /* weapons you own, to pick which one you whack people with */
+  weaponCards() {
+    if (!G.weapons.length) return '<p class="note">No weapons yet. The Weapon Shop at the far west end of town sells knives, swords and more (key K).</p>';
+    const none = G.weapon < 0;
+    const cards = [`<button class="tool-card${none ? ' on' : ''}" data-act="weaponOff"><img src="${Icons.tool(G.equipped)}" alt=""><b>Your tool</b><span>No weapon out</span>${none ? '<em>EQUIPPED</em>' : '<em class="ghost">Put away</em>'}</button>`]
+      .concat(G.weapons.slice().sort((a, b) => a - b).map((i) => {
+        const W = WEAPONS[i], eq = i === G.weapon;
+        return `<button class="tool-card${eq ? ' on' : ''}" data-act="equipWeapon" data-arg="${i}"><img src="${Icons.weapon(i)}" alt=""><b>${W.name}</b><span>${W.rate.toFixed(1)} swings/s</span>${eq ? '<em>EQUIPPED</em>' : '<em class="ghost">Equip</em>'}</button>`;
+      }));
+    return `<div class="tool-grid">${cards.join('')}</div><p class="note">Click a townsperson near you to whack them with it. Weapons never dig.</p>`;
+  },
+  panel_armory() {
+    const here = Game.atBuilding('armory'), guest = Net.teamGuest();
+    const ko = (wi) => {
+      const f = npcHitsNeeded({ d: { g: 'f' } }, G.equipped, wi), m = npcHitsNeeded({ d: { g: 'm' } }, G.equipped, wi);
+      return `Woman: ${f} hit${f > 1 ? 's' : ''} · Man: ${m} hit${m > 1 ? 's' : ''}`;
+    };
+    const rows = WEAPONS.map((W, i) => {
+      const own = G.weapons.includes(i), eq = G.weapon === i, can = G.money >= W.price;
+      let btn;
+      if (eq) btn = '<span class="tag good">Equipped</span><button class="btn ghost" data-act="weaponOff">Put away</button>';
+      else if (own) btn = `<button class="btn" data-act="equipWeapon" data-arg="${i}">Equip</button>`;
+      else if (guest) btn = `<div class="price no">${money(W.price)}</div><span class="tag warn">Buy in your own game</span>`;
+      else if (!here) btn = `<div class="price ${can ? '' : 'no'}">${money(W.price)}</div>${this.notHere('armory')}`;
+      else btn = `<div class="price ${can ? '' : 'no'}">${money(W.price)}</div><button class="btn buy" data-act="buyWeapon" data-arg="${i}" ${can ? '' : 'disabled'}>Buy</button>`;
+      const extra = [`${W.rate.toFixed(1)} swings/s`, W.reach >= 1 ? 'long reach' : '', W.area ? 'hits everyone nearby' : '', W.glow ? 'glows' : ''].filter(Boolean).join(' · ');
+      return `<div class="row${own ? ' owned' : ''}"><img src="${Icons.weapon(i)}" alt=""><div class="row-main"><b>${W.name}</b><span>${W.desc}</span><span class="stats"><b>${ko(i)}</b> · ${extra}</span></div><div class="row-buy">${btn}</div></div>`;
+    }).join('');
+    return {
+      kicker: here ? 'REX\'S ARMORY' : 'CATALOG', title: 'Weapon Shop',
+      html: `<p class="note" style="margin:0 0 10px">Weapons are for whacking townspeople, not for digging. Click someone near you to swing. Without a weapon out you hit people with your tool. Anyone knocked out is back on their feet when you go down into the mine.</p>
+        <div class="rows">${rows}</div>`,
     };
   },
   panel_shop() {
@@ -562,7 +601,7 @@ const UI = {
     const ti = G.equipped;
     if (this.last.tool !== ti) { this.last.tool = ti; this.el['tool-icon'].src = Icons.tool(ti, 56); }
     this.set('tool-name', TOOLS[ti].name);
-    this.set('tool-stats', `${fmtStat(toolDps(ti, G.up.strength))} dmg/s`);
+    this.set('tool-stats', `${fmtStat(toolDps(ti, G.up.strength))} dmg/s${WEAPONS[G.weapon] ? ` · ${WEAPONS[G.weapon].name} out` : ''}`);
     // machines
     this.machT = (this.machT || 0) - dt;
     if (this.machT <= 0) { this.machT = 0.5; this.renderMachines(); }
@@ -655,7 +694,7 @@ const UI = {
     // hub buildings
     Object.values(BUILDINGS).forEach((B) => {
       const a = this.mapX(B.x), b = this.mapX(B.x + B.w);
-      x.fillStyle = B.key === 'sell' ? '#3dff7a' : B.key === 'shop' ? '#ffb43a' : B.key === 'workshop' ? '#7fb2ff' : '#62f0ff';
+      x.fillStyle = B.key === 'sell' ? '#3dff7a' : B.key === 'shop' ? '#ffb43a' : B.key === 'workshop' ? '#7fb2ff' : B.key === 'armory' ? '#ff5d5d' : '#62f0ff';
       x.fillRect(a, gy - 10, b - a, 10);
     });
     // plots

@@ -9,7 +9,7 @@ const SAVE_KEY = 'deepclaim_save_v1';
 function freshState() {
   return {
     money: 0, totalEarned: 0, bestSale: 0,
-    tools: [0], equipped: 0,
+    tools: [0], equipped: 0, weapons: [], weapon: -1,
     up: { strength: 0, luck: 0, market: 0, xp: 0, boots: 0, elevator: 0, lamp: 0, overdrive: 0 },
     plotsOwned: 1, inv: {}, discovered: { dirt: 1 }, machines: [],
     stats: { blocks: 0, playTime: 0, deepest: -1, sold: 0 },
@@ -25,7 +25,7 @@ let G = freshState();
 const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'interact', KeyI: 'inventory', KeyQ: 'equipment', KeyB: 'shop',
-  KeyU: 'upgrades', KeyN: 'workshop', KeyP: 'plots', KeyM: 'mute', KeyH: 'help', KeyO: 'online', KeyC: 'contracts', KeyG: 'rebirth', KeyL: 'level', Escape: 'escape', KeyR: 'surface', KeyF: 'deepest', Tab: 'inventory',
+  KeyU: 'upgrades', KeyN: 'workshop', KeyP: 'plots', KeyM: 'mute', KeyH: 'help', KeyO: 'online', KeyC: 'contracts', KeyG: 'rebirth', KeyL: 'level', KeyK: 'armory', Escape: 'escape', KeyR: 'surface', KeyF: 'deepest', Tab: 'inventory',
 };
 const Input = {
   keys: {}, pressedSet: new Set(), digits: [],
@@ -72,7 +72,7 @@ const Save = {
     return {
       v: 1, savedAt: Date.now(),
       money: G.money, totalEarned: G.totalEarned, bestSale: G.bestSale,
-      tools: G.tools, equipped: G.equipped, up: G.up, plotsOwned: G.plotsOwned,
+      tools: G.tools, equipped: G.equipped, weapons: G.weapons, weapon: G.weapon, up: G.up, plotsOwned: G.plotsOwned,
       inv: G.inv, discovered: G.discovered, stats: G.stats, settings: G.settings, time: G.time,
       plots: World.serialize(),
       machines: G.machines.map((m) => ({
@@ -95,6 +95,8 @@ const Save = {
     if (Array.isArray(d.tools)) G.tools = d.tools.filter((i) => Number.isInteger(i) && i >= 0 && i < TOOLS.length);
     if (!G.tools.includes(0)) G.tools.unshift(0);
     G.equipped = G.tools.includes(d.equipped) ? d.equipped : 0;
+    if (Array.isArray(d.weapons)) G.weapons = [...new Set(d.weapons.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length))];
+    G.weapon = G.weapons.includes(d.weapon) ? d.weapon : -1;
     if (d.up) for (const k in G.up) G.up[k] = clamp(num(d.up[k]) | 0, 0, UPGRADES[k].max);
     G.plotsOwned = clamp(num(d.plotsOwned, 1) | 0, 1, PLOT_COUNT);
     if (d.inv) for (const k in d.inv) if (MAT[k] && d.inv[k]) G.inv[k] = { n: num(d.inv[k].n), v: num(d.inv[k].v) };
@@ -371,7 +373,7 @@ const Game = {
   },
   handleKeys() {
     if (Input.pressed('escape')) { if (UI.panel) UI.close(); else UI.open('settings'); }
-    ['inventory', 'equipment', 'shop', 'upgrades', 'workshop', 'plots', 'help', 'online', 'contracts', 'rebirth', 'level'].forEach((k) => { if (Input.pressed(k)) UI.toggle(k); });
+    ['inventory', 'equipment', 'shop', 'upgrades', 'workshop', 'plots', 'help', 'online', 'contracts', 'rebirth', 'level', 'armory'].forEach((k) => { if (Input.pressed(k)) UI.toggle(k); });
     if (Input.pressed('mute')) this.toggleMute();
     for (const d of Input.digits) { const owned = G.tools.slice().sort((a, b) => a - b); if (owned[d - 1] !== undefined) this.equip(owned[d - 1]); }
   },
@@ -522,6 +524,26 @@ const Game = {
     G.equipped = i; Player.mine.phase = 0;
     FX.glints(Player.x, Player.y - 30, '#ffe680', 8, 24);
     UI.toast(`Equipped ${TOOLS[i].name}`, 'info');
+    if (UI.panel) UI.renderPanel(true);
+  },
+  /* ---------------- melee weapons ---------------- */
+  buyWeapon(i, btn) {
+    const W = WEAPONS[i];
+    if (!W || G.weapons.includes(i)) return;
+    if (Net.teamGuest()) { Sfx.deny(); UI.toast('Weapons are personal: buy them in your own game.', 'warn'); return; }
+    if (!this.atBuilding('armory')) { UI.toast('Visit the Weapon Shop to buy weapons.', 'warn'); return; }
+    if (!this.spend(W.price)) return;
+    G.weapons.push(i); G.weapon = i;
+    this.celebrate(btn, ['#ff5d5d', '#ffd23f', '#ffffff', '#c0c8d2']);
+    Sfx.buy();
+    UI.toast(`${W.name} bought and equipped! Click a townsperson to try it.`, 'good');
+    UI.renderPanel(true);
+    Save.save(true);
+  },
+  equipWeapon(i) {
+    if (i !== -1 && !G.weapons.includes(i)) return;
+    G.weapon = i;
+    UI.toast(i < 0 ? 'Weapon put away: you hit people with your tool.' : `Equipped ${WEAPONS[i].name}`, 'info');
     if (UI.panel) UI.renderPanel(true);
   },
   buyTool(i, btn) {
@@ -845,6 +867,7 @@ const Game = {
       }
       if (this.atBuilding('shop')) return { text: 'Browse the Equipment Shop', act: () => { UI.open('shop'); NPCs.say('smith', pick(NPCS_GREET.smith)); }, wx: (BUILDINGS.shop.x + 2.5) * TILE, wy: -340 };
       if (this.atBuilding('workshop')) return { text: 'Enter the Machine Workshop', act: () => { UI.open('workshop'); NPCs.say('engineer', pick(NPCS_GREET.engineer)); }, wx: (BUILDINGS.workshop.x + 3) * TILE, wy: -330 };
+      if (this.atBuilding('armory')) return { text: 'Enter the Weapon Shop', act: () => { UI.open('armory'); NPCs.say('armorer', pick(NPCS_GREET.armorer)); }, wx: (BUILDINGS.armory.x + 2.5) * TILE, wy: -330 };
       if (this.atBuilding('upgrades')) return { text: 'Open the Upgrade Station', act: () => { UI.open('upgrades'); NPCs.say('prof', pick(NPCS_GREET.prof)); }, wx: (BUILDINGS.upgrades.x + 2.5) * TILE, wy: -330 };
       if (G.plotsOwned < PLOT_COUNT) {
         const gx = World.x0(G.plotsOwned) * TILE;
@@ -886,6 +909,7 @@ const NPCS_GREET = {
   smith: ['Looking for something sharper?', 'Every tool here doubles your swing.', 'Hands? Pfft. Buy a shovel.'],
   engineer: ['Want a machine that never gets tired?', 'Overdrive makes them purr.', 'Every Auto-Miner is a new model!'],
   prof: ['Upgrades! For science!', 'Luck is just statistics you can buy.', 'Shall we make you stronger?'],
+  armorer: ['Looking for something with a bit more bite?', 'Every blade here is battle tested.', 'Try the katana. Fast as lightning.'],
 };
 
 /* ---------------- boot ---------------- */

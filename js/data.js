@@ -163,6 +163,24 @@ const NPC_TIPS = [
   'Harder rock takes more swings. A better tool fixes that.',
 ];
 
+/* ---------- melee weapons (Weapon Shop): only for whacking townspeople, never for digging ----------
+   dmg: a woman can take 6, a man 9 (a shovel does 3: 2 and 3 hits). rate: swings per second.
+   reach: extra tiles of reach. swing: 'swing' arcs over, 'stab' pokes forward. */
+const WEAPONS = [
+  { name: 'Kitchen Knife', style: 'knife', price: 500, dmg: 3, rate: 3.2, reach: 0, swing: 'stab', snd: 'slash', blade: '#dfe5ec', grip: '#3a2a1a', desc: 'Small, quick and pointy.' },
+  { name: 'Frying Pan', style: 'pan', price: 2000, dmg: 3.5, rate: 2.2, reach: 0, swing: 'swing', snd: 'bong', blade: '#2b2f36', grip: '#6b4423', desc: 'BONG! A kitchen classic.' },
+  { name: 'Baseball Bat', style: 'bat', price: 8000, dmg: 4.5, rate: 2.3, reach: 0.3, swing: 'swing', snd: 'crack', blade: '#c8945a', grip: '#2b2f36', desc: 'Swing for the fences.' },
+  { name: 'Knight Sword', style: 'sword', price: 25000, dmg: 5, rate: 2.8, reach: 0.5, swing: 'swing', snd: 'slash', blade: '#e8edf3', grip: '#7a2a2a', guard: '#d9b44a', desc: 'A real blade with a golden guard.' },
+  { name: 'Long Spear', style: 'spear', price: 60000, dmg: 5, rate: 2.4, reach: 1.6, swing: 'stab', snd: 'slash', blade: '#cfd6de', grip: '#8a5a2b', desc: 'Pokes people from far away.' },
+  { name: 'Battle Axe', style: 'axe', price: 150000, dmg: 6, rate: 2.0, reach: 0.5, swing: 'swing', snd: 'chop', blade: '#b8c2cc', grip: '#5a3b2e', desc: 'Two heavy blades.' },
+  { name: 'Spiked Mace', style: 'mace', price: 400000, dmg: 6.5, rate: 2.2, reach: 0.4, swing: 'swing', snd: 'crack', blade: '#6b737c', grip: '#3a2a1a', desc: 'A ball of spikes on a stick.' },
+  { name: 'Katana', style: 'katana', price: 1e6, dmg: 7, rate: 3.4, reach: 0.8, swing: 'swing', snd: 'slash', blade: '#f2f6fa', grip: '#1b1d22', guard: '#c0392b', desc: 'Fast as lightning.' },
+  { name: 'War Hammer', style: 'warhammer', price: 3e6, dmg: 9, rate: 1.6, reach: 0.6, swing: 'swing', snd: 'crack', blade: '#4a4f58', grip: '#6b4423', shake: 0.35, desc: 'One hit knocks anyone out.' },
+  { name: 'Reaper Scythe', style: 'scythe', price: 1e7, dmg: 9, rate: 2.4, reach: 1.4, swing: 'swing', snd: 'slash', blade: '#d8dde6', grip: '#2b1d14', desc: 'Long reach and one-hit knock-outs.' },
+  { name: 'Plasma Sword', style: 'plasma', price: 5e7, dmg: 12, rate: 3.6, reach: 1, swing: 'swing', snd: 'zap', blade: '#3df2ff', grip: '#9aa3ad', glow: true, desc: 'A glowing energy blade that hums.' },
+  { name: 'Thunder Hammer', style: 'thunder', price: 2.5e8, dmg: 20, rate: 2.0, reach: 1, swing: 'swing', snd: 'thunder', blade: '#7fb2ff', grip: '#d9b44a', glow: true, area: 2.5, shake: 0.5, desc: 'Lightning knocks out everyone around you.' },
+];
+
 const NPC_DEFS = [
   { id: 'merchant', name: 'Mabel', role: 'Merchant', g: 'f', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8',
     lines: ['Bring me rocks, I bring you riches!', 'Fresh from the ground? I pay top dollar.', 'Every pebble has a price. Usually a good one.'] },
@@ -172,6 +190,8 @@ const NPC_DEFS = [
     lines: ['My Auto-Miners never sleep. Neither do I.', 'Drop one in a hole and watch it go.', 'Overdrive voids the warranty. Worth it.'] },
   { id: 'prof', name: 'Prof. Ida', role: 'Scientist', g: 'f', x: -32.2, fixed: true, skin: '#ffdbac', shirt: '#f4f7fb', pants: '#3a3f55', hat: 'none', hair: '#9aa3ad', glasses: true,
     lines: ['Science says: dig deeper.', 'I can make your boots faster. Probably safely.', 'Luck is just statistics you can buy.'] },
+  { id: 'armorer', name: 'Rex', role: 'Weapon Smith', g: 'm', x: -40.3, fixed: true, skin: '#d29b6c', shirt: '#3a2328', pants: '#24262c', hat: 'bandana', hatColor: '#2b2f36', apron: '#5a3b2e', beard: '#6b3a1e',
+    lines: ['Sharp blades, fair prices.', 'Careful where you swing that.', 'The Thunder Hammer? Not for beginners.'] },
   { id: 'sal', name: 'Old Sal', role: 'Retired Miner', g: 'm', range: [-38, -3], skin: '#e0ac69', shirt: '#7a4a2a', pants: '#3b4a6b', hat: 'cap', hatColor: '#4a6b3b', beard: '#d8d8d8' },
   { id: 'pip', name: 'Pip', role: 'Apprentice', g: 'f', range: [-30, -4], skin: '#ffdbac', shirt: '#e8562a', pants: '#2f3a52', hat: 'hardhat', hatColor: '#f2d23c' },
   { id: 'rocco', name: 'Rocco', role: 'Surveyor', g: 'm', range: [-13, -2], skin: '#a86b3c', shirt: '#3f8f8a', pants: '#3a3226', hat: 'cap', hatColor: '#2b2f36' },

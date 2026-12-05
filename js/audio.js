@@ -27,7 +27,17 @@ const Sfx = {
       const d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noiseBuf = buf;
+      this.loadScreams();
     } catch (e) { this.ctx = null; }
+  },
+  /* recorded screams for townspeople (sfx/), decoded once */
+  screams: {},
+  loadScreams() {
+    [['m', 'sfx/scream-man.mp3'], ['f', 'sfx/scream-woman.mp3']].forEach(([k, url]) => {
+      fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then((ab) => new Promise((ok, no) => this.ctx.decodeAudioData(ab, ok, no)))
+        .then((b) => { this.screams[k] = b; }).catch(() => { /* falls back to the made-up scream */ });
+    });
   },
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
   setMuted(m) { this.muted = m; if (this.out) this.out.gain.setTargetAtTime(m ? 0 : this.vol, this.ctx.currentTime, 0.05); },
@@ -200,8 +210,40 @@ const Sfx = {
   uiClick() { if (!this.ok('click', 0.04)) return; const t = this.now(); this.osc('triangle', 900, t, 0.06, 0.06, { to: 1300 }); },
   open() { if (!this.ok('open', 0.1)) return; const t = this.now(); this.osc('sine', 500, t, 0.12, 0.06, { to: 900 }); this.noise(t, 0.1, 0.04, { type: 'highpass', f: 3000 }); },
   close() { if (!this.ok('close', 0.1)) return; const t = this.now(); this.osc('sine', 800, t, 0.1, 0.05, { to: 450 }); },
-  /* a high cartoon scream ("AAAH!"): a buzzy voice through 'ah' vowel formants, with a shaky vibrato */
-  scream(high = true) {
+  /* a townsperson screams: the recording for a woman or a man. A plain hit cuts it short (the next hit
+     starts a fresh one), a knock-out lets the whole scream play. */
+  scream(high = true, full = false) {
+    const b = this.screams[high ? 'f' : 'm'];
+    if (!b) return this.synthScream(high);
+    if (!this.ok('screamF', 0.08)) return;
+    const c = this.ctx, t = this.now(), prev = this.screamNow;
+    if (prev) { try { prev.g.gain.cancelScheduledValues(t); prev.g.gain.setValueAtTime(prev.g.gain.value, t); prev.g.gain.linearRampToValueAtTime(0.0001, t + 0.06); prev.s.stop(t + 0.08); } catch (e) { /* already done */ } }
+    const s = c.createBufferSource(), g = c.createGain();
+    s.buffer = b; s.playbackRate.value = rand(0.96, 1.05);
+    const vol = 0.6, len = full ? b.duration : Math.min(b.duration, 1.6);
+    g.gain.setValueAtTime(vol, t);
+    if (!full) { g.gain.setValueAtTime(vol, t + len - 0.35); g.gain.linearRampToValueAtTime(0.0001, t + len); }
+    s.connect(g); g.connect(this.out);
+    s.start(t); s.stop(t + len + 0.05);
+    this.screamNow = { s, g };
+    s.onended = () => { if (this.screamNow && this.screamNow.s === s) this.screamNow = null; };
+  },
+  /* each weapon has its own hit sound */
+  weaponHit(kind) {
+    if (!this.ok('whit', 0.05)) return;
+    const t = this.now();
+    switch (kind) {
+      case 'slash': this.noise(t, 0.16, 0.22, { type: 'highpass', f: 2500, to: 6000, q: 0.7 }); this.osc('triangle', 2400, t + 0.02, 0.35, 0.05, { to: 2100 }); break;
+      case 'bong': this.osc('sine', 410, t, 1.1, 0.35); this.osc('sine', 1180, t, 0.7, 0.14); this.osc('triangle', 1730, t, 0.4, 0.06); break;
+      case 'crack': this.noise(t, 0.09, 0.45, { f: 2600, to: 500, q: 1.2 }); this.osc('sine', 120, t, 0.25, 0.4, { to: 50 }); break;
+      case 'chop': this.noise(t, 0.12, 0.35, { type: 'bandpass', f: 1400, q: 1.5 }); this.osc('sine', 160, t, 0.2, 0.35, { to: 70 }); break;
+      case 'zap': this.osc('sawtooth', 180, t, 0.3, 0.12, { to: 90, lp: 1800 }); this.osc('square', 880, t, 0.12, 0.05, { to: 1760 }); this.noise(t, 0.1, 0.1, { type: 'highpass', f: 4000 }); break;
+      case 'thunder': this.noise(t, 1.4, 0.55, { f: 3000, to: 120, q: 0.6 }); this.osc('sine', 60, t, 1.0, 0.5, { to: 30 }); this.noise(t, 0.06, 0.4, { type: 'highpass', f: 2000 }); break;
+      default: this.thump();
+    }
+  },
+  /* the made-up scream, used only until the recordings have loaded */
+  synthScream(high = true) {
     if (!this.ok('scream', 0.2)) return;
     const c = this.ctx, t = this.now(), dur = rand(0.6, 0.85);
     const f0 = (high ? 1020 : 820) * rand(0.92, 1.08);

@@ -439,6 +439,99 @@ const Gem3D = {
 };
 
 /* ---------------- tools ---------------- */
+/* melee weapons, held at the grip (origin), pointing along +x */
+function drawWeapon(x, wi, t, active) {
+  const W = WEAPONS[wi], B = W.blade, G2 = W.grip;
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const stick = (x0, x1, w, c) => { x.strokeStyle = shade(c, -0.4); x.lineWidth = w + 1.8; x.beginPath(); x.moveTo(x0, 0); x.lineTo(x1, 0); x.stroke(); x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.moveTo(x0, 0); x.lineTo(x1, 0); x.stroke(); };
+  const metal = (y0, y1) => { const g = x.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, shade(B, 0.45)); g.addColorStop(0.5, B); g.addColorStop(1, shade(B, -0.35)); return g; };
+  const edge = () => { x.strokeStyle = shade(B, -0.5); x.lineWidth = 1.1; x.stroke(); };
+  switch (W.style) {
+    case 'knife':
+      rrect(x, -7, -3, 15, 6, 2.5); x.fillStyle = G2; x.fill(); x.fillStyle = '#c9ccd2'; circle(x, -3, 0, 1); x.fill(); circle(x, 3, 0, 1); x.fill();
+      poly(x, [[8, -3.4], [26, -2.2], [31, 0.6], [8, 3]]); x.fillStyle = metal(-3.4, 3); x.fill(); edge();
+      x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 1; x.beginPath(); x.moveTo(10, -1.8); x.lineTo(25, -1.2); x.stroke();
+      break;
+    case 'pan':
+      stick(-7, 20, 4.2, G2);
+      x.fillStyle = '#1b1d22'; circle(x, 32, 0, 13); x.fill();
+      x.fillStyle = B; circle(x, 32, 0, 10.5); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 2; x.beginPath(); x.arc(32, 0, 7, -2.4, -1); x.stroke();
+      break;
+    case 'bat':
+      poly(x, [[-8, -2.6], [14, -3.2], [40, -6.8], [44, -5.5], [45, 0], [44, 5.5], [40, 6.8], [14, 3.2], [-8, 2.6]]);
+      { const g = x.createLinearGradient(0, -7, 0, 7); g.addColorStop(0, shade(B, 0.3)); g.addColorStop(0.5, B); g.addColorStop(1, shade(B, -0.3)); x.fillStyle = g; x.fill(); }
+      x.strokeStyle = shade(B, -0.5); x.lineWidth = 1.1; x.stroke();
+      x.fillStyle = G2; x.fillRect(-8, -3, 12, 6); x.strokeStyle = 'rgba(255,255,255,0.25)'; x.lineWidth = 1; for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(-6 + i * 3, -3); x.lineTo(-4 + i * 3, 3); x.stroke(); }
+      circle(x, -9, 0, 3.4); x.fillStyle = shade(B, -0.2); x.fill();
+      break;
+    case 'sword': case 'katana': {
+      const kat = W.style === 'katana', L = kat ? 58 : 52;
+      stick(-8, 6, 4, G2);
+      if (kat) { x.strokeStyle = '#e8e2d0'; x.lineWidth = 1; for (let i = -6; i < 5; i += 3) { x.beginPath(); x.moveTo(i, -2.4); x.lineTo(i + 2, 2.4); x.stroke(); } }
+      circle(x, -9, 0, 2.6); x.fillStyle = W.guard; x.fill();
+      if (kat) { x.fillStyle = W.guard; rrect(x, 6, -6, 3.5, 12, 1.5); x.fill(); }
+      else { x.fillStyle = W.guard; rrect(x, 5, -9, 4.5, 18, 2); x.fill(); x.strokeStyle = shade(W.guard, -0.4); x.lineWidth = 1; x.stroke(); }
+      x.beginPath();
+      if (kat) { x.moveTo(9.5, -2.6); x.quadraticCurveTo(36, -5, L, -6.5); x.lineTo(L + 3, -4.6); x.quadraticCurveTo(36, 0.6, 9.5, 2.4); }
+      else { x.moveTo(9.5, -3.6); x.lineTo(L - 6, -3); x.lineTo(L, 0); x.lineTo(L - 6, 3); x.lineTo(9.5, 3.6); }
+      x.closePath(); x.fillStyle = metal(-4, 4); x.fill(); edge();
+      x.strokeStyle = kat ? 'rgba(255,255,255,0.8)' : shade(B, -0.25); x.lineWidth = 1; x.beginPath(); x.moveTo(11, kat ? -1.2 : 0); x.lineTo(L - 9, kat ? -4.2 : 0); x.stroke();
+      break;
+    }
+    case 'spear':
+      stick(-14, 62, 3.4, G2);
+      x.fillStyle = '#5a3b2e'; x.fillRect(58, -3, 5, 6);
+      poly(x, [[62, -4.5], [74, -5], [84, 0], [74, 5], [62, 4.5]]); x.fillStyle = metal(-5, 5); x.fill(); edge();
+      x.strokeStyle = shade(B, -0.3); x.lineWidth = 1; x.beginPath(); x.moveTo(63, 0); x.lineTo(82, 0); x.stroke();
+      break;
+    case 'axe':
+      stick(-8, 44, 4.4, G2);
+      x.beginPath(); x.moveTo(34, -3); x.quadraticCurveTo(26, -16, 33, -22); x.quadraticCurveTo(44, -16, 46, -3); x.closePath();
+      x.moveTo(34, 3); x.quadraticCurveTo(26, 16, 33, 22); x.quadraticCurveTo(44, 16, 46, 3); x.closePath();
+      x.fillStyle = metal(-22, 22); x.fill(); edge();
+      rrect(x, 33, -4, 14, 8, 2); x.fillStyle = shade(B, -0.3); x.fill();
+      break;
+    case 'mace':
+      stick(-8, 30, 4, G2);
+      x.fillStyle = shade(B, -0.2);
+      for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8; poly(x, [[38 + Math.cos(a - 0.25) * 8, Math.sin(a - 0.25) * 8], [38 + Math.cos(a) * 15, Math.sin(a) * 15], [38 + Math.cos(a + 0.25) * 8, Math.sin(a + 0.25) * 8]]); x.fill(); }
+      circle(x, 38, 0, 9.5); x.fillStyle = metal(-10, 10); x.fill(); edge();
+      break;
+    case 'warhammer': case 'thunder': {
+      const th = W.style === 'thunder';
+      stick(-8, 42, 4.6, G2);
+      if (th) { x.strokeStyle = '#8a6d1f'; x.lineWidth = 1.2; for (let i = -6; i < 30; i += 5) { x.beginPath(); x.moveTo(i, -2.6); x.lineTo(i + 3, 2.6); x.stroke(); } }
+      rrect(x, 36, -17, 20, 34, 4); x.fillStyle = metal(-17, 17); x.fill(); edge();
+      x.fillStyle = th ? '#d9b44a' : shade(B, -0.35); x.fillRect(36, -4, 20, 8); x.fillRect(36, -17, 20, 3); x.fillRect(36, 14, 20, 3);
+      if (th) {
+        x.save(); x.shadowColor = '#9fd0ff'; x.shadowBlur = 12; x.strokeStyle = '#eaf6ff'; x.lineWidth = 1.6;
+        const n = active ? 3 : 1;
+        for (let k = 0; k < n; k++) { x.beginPath(); let px = 46, py = -17; x.moveTo(px, py); for (let i = 0; i < 4; i++) { px += (Math.random() - 0.5) * 14; py -= 5 + Math.random() * 4; x.lineTo(px, py); } x.stroke(); }
+        x.restore();
+      }
+      break;
+    }
+    case 'scythe':
+      stick(-14, 58, 3.4, G2);
+      x.fillStyle = '#5a3b2e'; x.fillRect(16, -4, 4, 8);
+      x.beginPath(); x.moveTo(56, -2); x.quadraticCurveTo(46, -34, 14, -36); x.quadraticCurveTo(40, -24, 52, 3); x.closePath();
+      x.fillStyle = metal(-36, 3); x.fill(); edge();
+      x.strokeStyle = 'rgba(255,255,255,0.6)'; x.lineWidth = 1; x.beginPath(); x.moveTo(50, -6); x.quadraticCurveTo(42, -30, 20, -34); x.stroke();
+      break;
+    case 'plasma': {
+      rrect(x, -8, -3.4, 18, 6.8, 2); x.fillStyle = '#c9ccd2'; x.fill(); x.strokeStyle = '#5d6370'; x.lineWidth = 1.2; x.stroke();
+      x.fillStyle = '#2b2f36'; x.fillRect(-4, -3.4, 2, 6.8); x.fillRect(2, -3.4, 2, 6.8); x.fillStyle = '#ff5d5d'; x.fillRect(6, -1.5, 2, 3);
+      const L = 58 + (active ? Math.sin(t * 60) * 1.2 : 0);
+      x.save(); x.shadowColor = B; x.shadowBlur = 16;
+      x.strokeStyle = B; x.lineWidth = 6.5; x.beginPath(); x.moveTo(11, 0); x.lineTo(L, 0); x.stroke();
+      x.strokeStyle = '#f2ffff'; x.lineWidth = 2.6; x.beginPath(); x.moveTo(11, 0); x.lineTo(L - 1, 0); x.stroke();
+      x.restore();
+      break;
+    }
+  }
+}
+
 function drawTool(x, ti, t, active) {
   const T = TOOLS[ti], sz = T.size || 0;
   x.lineCap = 'round'; x.lineJoin = 'round';
@@ -904,7 +997,8 @@ function drawMiner(x, s) {
     x.beginPath(); x.moveTo(0, 0); x.lineTo(L, 0); x.stroke();
     x.strokeStyle = pal.shirt; x.lineWidth = armW; x.beginPath(); x.moveTo(0, 0); x.lineTo(L, 0); x.stroke();
     x.translate(L, 0);
-    if (s.toolIdx !== undefined && s.toolIdx > 0) { x.save(); x.rotate(s.toolRot || 0); drawTool(x, s.toolIdx, s.t || 0, s.active); x.restore(); }
+    if (s.weaponIdx !== undefined && s.weaponIdx >= 0) { x.save(); x.rotate(s.toolRot || 0); drawWeapon(x, s.weaponIdx, s.t || 0, s.active); x.restore(); }
+    else if (s.toolIdx !== undefined && s.toolIdx > 0) { x.save(); x.rotate(s.toolRot || 0); drawTool(x, s.toolIdx, s.t || 0, s.active); x.restore(); }
     if (s.prop) s.prop(x);
     circle(x, 0, 0, s.toolIdx === 0 ? 3.6 : 3); x.fillStyle = pal.glove; x.fill(); x.strokeStyle = shade(pal.glove, -0.35); x.lineWidth = 1; x.stroke();
     x.restore();
@@ -1053,6 +1147,17 @@ const Icons = {
       x.translate(k === 'pick' ? -22 : k === 'shovel' ? -24 : -16, 0);
       drawTool(x, ti, 0.4, false);
     }
+    u = c.toDataURL(); this.cache.set(key, u); return u;
+  },
+  weapon(wi, size = 72) {
+    const key = `w${wi}|${size}`;
+    let u = this.cache.get(key);
+    if (u) return u;
+    const c = Tex.canvas(size, size), x = c.getContext('2d');
+    const W = WEAPONS[wi], len = { knife: 38, pan: 46, bat: 54, spear: 98, scythe: 72, plasma: 66, katana: 66, sword: 60 }[W.style] || 58;
+    const sc = Math.min(1, 84 / len);
+    x.translate(size / 2, size / 2); x.scale(size / 72, size / 72); x.rotate(-Math.PI / 4); x.scale(sc, sc); x.translate(-len / 2 + 4, 0);
+    drawWeapon(x, wi, 0.4, false);
     u = c.toDataURL(); this.cache.set(key, u); return u;
   },
   machine(mk, size = 96) {

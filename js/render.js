@@ -443,6 +443,7 @@ const R = {
   /* ---------------- hub buildings ---------------- */
   drawBuildings(x, vb, t) {
     const vis = (B) => (B.x + B.w + 2) * TILE > vb.x0 && (B.x - 2) * TILE < vb.x1;
+    if (vis(BUILDINGS.armory)) this.drawArmory(x, t);
     if (vis(BUILDINGS.upgrades)) this.drawUpgradeStation(x, t);
     if (vis(BUILDINGS.workshop)) this.drawWorkshop(x, t);
     if (vis(BUILDINGS.shop)) this.drawShop(x, t);
@@ -521,6 +522,58 @@ const R = {
     circle(x, sgx - 44, sgy, 13); x.fillStyle = '#ffd23f'; x.fill(); x.strokeStyle = '#b8860b'; x.lineWidth = 2; x.stroke();
     this.text(x, '$', sgx - 44, sgy + 1, 16, '#8a5a00');
     x.fillStyle = '#6e4526'; x.fillRect(sgx - 50, sgy + 22, 5, 14); x.fillRect(sgx + 45, sgy + 22, 5, 14);
+  },
+  /* the Weapon Shop: a little stone keep with battlements, torches, a shield sign and a weapon rack */
+  drawArmory(x, t) {
+    const B = BUILDINGS.armory, X0 = B.x * TILE + 8, W = B.w * TILE - 16, H = 250, mid = X0 + W / 2;
+    const night = 1 - this.dayness;
+    for (let i = 0; i < 5; i++) this.box(x, X0 + 2 + i * ((W - 30) / 4), -H - 24, 26, 24, 0.1, 0.55, '#757a85', '#50545d', '#8a8f99');
+    this.box(x, X0, -H, W, H, 0.1, 1, '#6b6f78', '#4a4e57', '#7d828c');
+    this.atDepth(x, 0.1, () => {
+      x.strokeStyle = 'rgba(0,0,0,0.22)'; x.lineWidth = 2;
+      for (let y = -H + 22, r = 0; y < 0; y += 24, r++) {
+        x.beginPath(); x.moveTo(X0, y); x.lineTo(X0 + W, y); x.stroke();
+        for (let bx = X0 + (r % 2 ? 22 : 0) + 22; bx < X0 + W; bx += 44) { x.beginPath(); x.moveTo(bx, y); x.lineTo(bx, y + 24); x.stroke(); }
+      }
+      // name board
+      rrect(x, X0 + 16, -H + 14, W - 32, 30, 6); x.fillStyle = '#2b1416'; x.fill(); x.strokeStyle = '#d9b44a'; x.lineWidth = 2; x.stroke();
+      this.text(x, 'WEAPON SHOP', mid, -H + 30, 18, '#ff6b5d');
+      // display window: knife, axe, katana
+      const wx = X0 + 18, wy = -160, ww = 124, wh = 86;
+      this.windowGlow(x, wx, wy, ww, wh);
+      [[0, -1.0], [5, -1.25], [7, -1.05]].forEach(([wi, a], i) => { x.save(); x.translate(wx + 22 + i * 40, wy + 70); x.rotate(a); x.scale(0.55, 0.55); drawWeapon(x, wi, t, false); x.restore(); });
+      x.strokeStyle = '#2b2f36'; x.lineWidth = 6; x.strokeRect(wx, wy, ww, wh);
+      x.lineWidth = 2; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(wx + (ww / 4) * i, wy); x.lineTo(wx + (ww / 4) * i, wy + wh); x.stroke(); }
+      // arched door with iron studs
+      const dx = X0 + W - 94, dw = 62;
+      x.beginPath(); x.moveTo(dx, 0); x.lineTo(dx, -118); x.arc(dx + dw / 2, -118, dw / 2, Math.PI, 0); x.lineTo(dx + dw, 0); x.closePath();
+      x.fillStyle = '#5a3424'; x.fill(); x.strokeStyle = '#2b2f36'; x.lineWidth = 5; x.stroke();
+      x.strokeStyle = '#3a2016'; x.lineWidth = 2; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(dx + (dw / 4) * i, -140); x.lineTo(dx + (dw / 4) * i, 0); x.stroke(); }
+      x.fillStyle = '#2b2f36'; x.fillRect(dx + 2, -100, dw - 4, 6); x.fillRect(dx + 2, -40, dw - 4, 6);
+      x.fillStyle = '#9aa3ad'; for (let i = 0; i < 5; i++) { circle(x, dx + 8 + i * 11.5, -97, 1.8); x.fill(); circle(x, dx + 8 + i * 11.5, -37, 1.8); x.fill(); }
+      circle(x, dx + dw - 12, -66, 3.5); x.fillStyle = '#d9b44a'; x.fill();
+      // shield sign with crossed swords over the door
+      const sx = dx + dw / 2, sy = -186;
+      x.save(); x.translate(sx, sy); x.rotate(-0.78); x.scale(0.62, 0.62); x.translate(-30, 0); drawWeapon(x, 3, t, false); x.restore();
+      x.save(); x.translate(sx, sy); x.rotate(-2.36); x.scale(0.62, 0.62); x.translate(-30, 0); x.scale(1, -1); drawWeapon(x, 3, t, false); x.restore();
+      x.beginPath(); x.moveTo(sx - 16, sy - 18); x.lineTo(sx + 16, sy - 18); x.lineTo(sx + 16, sy + 2); x.quadraticCurveTo(sx + 14, sy + 16, sx, sy + 22); x.quadraticCurveTo(sx - 14, sy + 16, sx - 16, sy + 2); x.closePath();
+      x.fillStyle = '#b8322a'; x.fill(); x.strokeStyle = '#d9b44a'; x.lineWidth = 3; x.stroke();
+      x.fillStyle = '#d9b44a'; x.fillRect(sx - 1.5, sy - 14, 3, 30); x.fillRect(sx - 12, sy - 3, 24, 3);
+      // torches beside the door
+      [dx - 14, dx + dw + 14].forEach((tx, i) => {
+        x.fillStyle = '#2b2f36'; x.fillRect(tx - 3, -104, 6, 22); x.fillRect(tx - 6, -106, 12, 4);
+        const fl = 1 + Math.sin(t * 13 + i * 2) * 0.12 + Math.sin(t * 29 + i) * 0.08;
+        x.fillStyle = '#ff7a1a'; x.beginPath(); x.ellipse(tx, -114, 6 * fl, 10 * fl, 0, 0, TAU); x.fill();
+        x.fillStyle = '#ffd23f'; x.beginPath(); x.ellipse(tx, -112, 3.2 * fl, 6 * fl, 0, 0, TAU); x.fill();
+        this.lights.push({ x: tx, y: -114, r: 2.4 * TILE, i: 0.35 + 0.55 * night });
+      });
+    });
+    // weapon rack beside the shop
+    const rx = (B.x + B.w + 0.9) * TILE;
+    this.atDepth(x, 0.18, () => {
+      x.fillStyle = '#5a3b2e'; x.fillRect(rx - 34, -78, 6, 78); x.fillRect(rx + 30, -78, 6, 78); x.fillRect(rx - 36, -70, 74, 6); x.fillRect(rx - 36, -26, 74, 5);
+      [[4, -1.45, -22], [9, -1.5, -2], [3, -1.52, 18], [8, -1.5, 30]].forEach(([wi, a, ox]) => { x.save(); x.translate(rx + ox, -6); x.rotate(a); x.scale(0.62, 0.62); drawWeapon(x, wi, t, false); x.restore(); });
+    });
   },
   drawShop(x, t) {
     const B = BUILDINGS.shop, X0 = B.x * TILE + 8, W = B.w * TILE - 16, H = 214, ridge = -H - 86;
@@ -1279,14 +1332,14 @@ const R = {
   },
   drawPlayer(x, t) {
     const P = Player, pose = P.pose();
-    if (TOOLS[G.equipped].kind === 'mech' && !P.carrying && P.inElev < 0) {
+    if (TOOLS[G.equipped].kind === 'mech' && !P.carrying && P.inElev < 0 && !P.heldWeapon()) {
       this.drawMechAt(x, t, G.equipped, P.x, P.y, P.facing, P.mine, P.moving, P.walk, P.blink);
       if (P.newToolT > 0 && Math.random() < 0.7) FX.glints(P.mechX() + rand(-120, 120), P.y - rand(20, 140), '#ffe680', 1, 30);
       return;
     }
     x.save(); x.translate(P.x, P.y);
     drawMiner(x, {
-      facing: P.facing, walk: P.walk, moving: P.moving, grounded: P.grounded, tier: gearTier(G.equipped), toolIdx: G.equipped,
+      facing: P.facing, walk: P.walk, moving: P.moving, grounded: P.grounded, tier: gearTier(G.equipped), toolIdx: G.equipped, weaponIdx: P.heldWeapon() ? G.weapon : -1,
       armAng: pose.armAng, armExt: pose.armExt, toolRot: pose.toolRot, backAng: pose.backAng, backExt: pose.backExt,
       strain: P.strain, blink: P.blink, carrying: !!P.carrying && P.carrying.state === 'carried', t, active: pose.active, lamp: true,
     });

@@ -137,7 +137,7 @@ const Player = {
     // click (or tap) a townsperson next to you to whack them
     if (m.down && m.over && this.onSurface()) {
       const n = NPCs.at(m.wx, m.wy);
-      if (n && Math.abs(n.x - this.x) < NPC_REACH) return { npc: n, tx: Math.floor(n.x / TILE), ty: -1 };
+      if (n && Math.abs(n.x - this.x) < npcAttack().reach) return { npc: n, tx: Math.floor(n.x / TILE), ty: -1 };
     }
     if (m.down && m.over) {
       const mx = Math.floor(m.wx / TILE), my = Math.floor(m.wy / TILE);
@@ -164,8 +164,9 @@ const Player = {
       M.aim = Math.atan2(dy, Math.abs(dx) || 0.0001);
       if (dx === 0 && dy > 0) this.x = approach(this.x, (tgt.tx + 0.5) * TILE, 160 * dt);
       M.tgt = tgt; M.active = true;
-      const ip = IMPACT[T.kind], prev = M.phase;
-      M.phase += dt * T.rate;
+      const atk = tgt.npc ? npcAttack() : null;
+      const ip = atk && atk.W ? 0.55 : IMPACT[T.kind], prev = M.phase;
+      M.phase += dt * (atk ? atk.rate : T.rate);
       if (prev < ip && M.phase >= ip) this.hit(tgt);
       if (M.phase >= 1) { M.phase -= 1; M.alt = !M.alt; }
     } else {
@@ -200,7 +201,13 @@ const Player = {
     return out;
   },
   hit(tgt) {
-    if (tgt.npc) { NPCs.hit(tgt.npc); this.mine.cool = 0.2; return; }
+    if (tgt.npc) {
+      const atk = npcAttack();
+      NPCs.hit(tgt.npc, atk);
+      // the Thunder Hammer knocks out everyone around the one you hit
+      if (atk.W && atk.W.area) for (const n of NPCs.list) if (n !== tgt.npc && NPCs.up(n) && Math.abs(n.x - tgt.npc.x) < atk.W.area * TILE) NPCs.hit(n, atk, true);
+      this.mine.cool = 0.12; return;
+    }
     const cells = this.areaCells(tgt), many = cells.length > 1, dmg = toolDamage(G.equipped, G.up.strength);
     let sum = 0, broke = 0, fall = false, sx = 0, sy = 0;
     cells.forEach((cell, i) => {
@@ -260,8 +267,10 @@ const Player = {
   },
 
   /* pose used by the renderer */
+  /* the weapon in your hand while you are whacking someone (null: you use your tool) */
+  heldWeapon() { return G.weapon >= 0 && this.mine.tgt && this.mine.tgt.npc ? WEAPONS[G.weapon] : null; },
   pose() {
-    const M = this.mine, T = TOOLS[G.equipped], k = T.kind, ph = M.phase, aim = M.aim;
+    const M = this.mine, T = TOOLS[G.equipped], Wp = this.heldWeapon(), k = Wp ? (Wp.swing === 'stab' ? 'shovel' : 'pick') : T.kind, ph = M.phase, aim = M.aim;
     const s = { armAng: 1.15, armExt: 1, toolRot: -1.35, backAng: undefined, backExt: 1, active: M.active };
     if (this.carrying) return s;
     if (!M.active && ph === 0) {
@@ -503,15 +512,19 @@ const Machines = {
 
 /* ============================== NPCs ============================== */
 /* ---------- whacking townspeople (cartoon style: they get knocked out and come back later) ---------- */
-const NPC_REACH = 2.4 * TILE;
-/* tool hits to knock someone out: with a shovel 2 for a woman, 3 for a man.
-   Bare hands take one more, pickaxes and up one less, a drivable machine just one. */
-function npcHitsNeeded(n, ti = G.equipped) {
-  const base = n.d.g === 'f' ? 2 : 3, k = TOOLS[ti].kind;
-  if (k === 'hands') return base + 1;
-  if (k === 'shovel') return base;
-  if (k === 'mech') return 1;
-  return Math.max(1, base - 1);
+/* how a townsperson gets hit: with your equipped weapon, or with your tool when no weapon is out.
+   A woman can take 6, a man 9. Tools: a shovel does 3 (2 and 3 hits), bare hands 2.25 (3 and 4),
+   pickaxes and up 6 (1 and 2), a drivable machine 9 (1 and 1). */
+const NPC_HP = { f: 6, m: 9 };
+const NPC_REACH_TILES = 3.6; // how far away you can whack someone (weapons add their own reach)
+function npcAttack(ti = G.equipped, wi = G.weapon) {
+  const W = WEAPONS[wi];
+  if (W) return { W, dmg: W.dmg, rate: W.rate, reach: (NPC_REACH_TILES + W.reach) * TILE };
+  const k = TOOLS[ti].kind, dmg = k === 'hands' ? 2.25 : k === 'shovel' ? 3 : k === 'mech' ? 9 : 6;
+  return { W: null, dmg, rate: TOOLS[ti].rate, reach: NPC_REACH_TILES * TILE };
+}
+function npcHitsNeeded(n, ti = G.equipped, wi = G.weapon) {
+  return Math.max(1, Math.ceil(NPC_HP[n.d.g === 'f' ? 'f' : 'm'] / npcAttack(ti, wi).dmg - 1e-9));
 }
 const NPC_OUCH = ['OW!', 'AAAH!', 'Hey! Stop!', 'Ouch!', 'What was that for?!', 'HELP!'];
 
@@ -541,17 +554,28 @@ const NPCs = {
     }
     return best;
   },
-  hit(n) {
+  hit(n, atk = npcAttack(), quiet = false) {
     if (!this.up(n)) return;
-    const need = npcHitsNeeded(n);
-    n.hits++; n.hitT = 0; n.hurtT = 0.35;
+    const need = npcHitsNeeded(n), W = atk.W;
+    n.hits++;
+    if (W && W.area && quiet) n.hits = need; // struck by lightning
+    n.hitT = 0; n.hurtT = 0.35;
     n.facing = Math.sign(Player.x - n.x) || 1;
     const hx = n.x, hy = n.y - (n.d.id === 'merchant' ? 84 : 44);
-    Sfx.scream(n.d.g === 'f');
-    Sfx.thump();
-    R.addShake(0.12);
-    FX.text(hx, hy - 20, pick(['BONK!', 'WHACK!', 'POW!', 'THUD!']), '#ffd23f', 20, 0.9, { outline: '#3a2600', vy: -50 });
-    if (n.hits >= need) {
+    const ko = n.hits >= need;
+    if (quiet) { // caught in the blast: the main hit already made the noise and the words
+      FX.sparks(hx, hy, '#bcd8ff', 8, 0.6);
+      if (ko) { n.ko = 0.001; n.bubble = null; n.target = null; n.moving = 0; }
+      return;
+    }
+    Sfx.scream(n.d.g === 'f', ko);
+    if (W) Sfx.weaponHit(W.snd); else Sfx.thump();
+    R.addShake(W && W.shake ? W.shake : 0.12);
+    const words = W ? { slash: ['SLASH!', 'SWISH!', 'SHING!'], bong: ['BONG!', 'CLANG!'], crack: ['CRACK!', 'SMASH!', 'WHAM!'], chop: ['CHOP!', 'THWACK!'], zap: ['VZZT!', 'ZAP!'], thunder: ['KA-BOOM!', 'CRACKLE!'] }[W.snd] : ['BONK!', 'WHACK!', 'POW!', 'THUD!'];
+    FX.text(hx, hy - 20, pick(words), W && W.glow ? W.blade : '#ffd23f', 20, 0.9, { outline: '#3a2600', vy: -50 });
+    if (W && W.snd === 'thunder') { R.addFlash('#bcd8ff', 0.35); FX.sparks(hx, hy, '#bcd8ff', 16, 1); }
+    else if (W && W.glow) FX.sparks(hx, hy, W.blade, 8, 0.6);
+    if (ko) {
       n.ko = 0.001; n.bubble = null; n.target = null; n.moving = 0;
       FX.text(hx, hy - 46, 'K.O.!', '#ff5d5d', 30, 1.4, { outline: '#3a0000', vy: -40 });
       Touch.buzz([30, 30, 60]);

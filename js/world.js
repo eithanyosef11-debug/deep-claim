@@ -7,7 +7,7 @@
 
 const HOLE_W = 5;
 const PLOT_W = 10;
-const HUB_LEFT = -42;
+const HUB_LEFT = -50;
 const PLOT_COUNT = PLOTS.length;
 const WORLD_RIGHT = PLOT_COUNT * PLOT_W + 8;
 /* online "own plots" rooms put each friend's claim row to the right of yours, ROW_SPAN tiles apart */
@@ -17,6 +17,7 @@ const B32 = '0123456789abcdefghijklmnopqrstuv';
 
 /* hub buildings: x = left edge (tiles), w = width (tiles) */
 const BUILDINGS = {
+  armory: { x: -46, w: 5, h: 4.4, name: 'Weapon Shop', key: 'armory' },
   upgrades: { x: -37, w: 5, h: 4.2, name: 'Upgrade Station', key: 'upgrades' },
   workshop: { x: -29, w: 6, h: 4.6, name: 'Machine Workshop', key: 'workshop' },
   shop: { x: -20, w: 5, h: 4.4, name: 'Equipment Shop', key: 'shop' },

@@ -233,7 +233,7 @@ const Net = {
   stashedSave() {
     // money, tools, upgrades, level and contracts belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
-    for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
+    for (const k of ['discovered', 'stats', 'settings', 'time', 'weapons', 'weapon']) s[k] = JSON.parse(JSON.stringify(G[k]));
     // the backpack was the team's too: yours comes back as you left it
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();
