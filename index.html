@@ -79,7 +79,13 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 #prompt.nokey kbd { display: none; }
 @keyframes promptIn { from { opacity: 0; transform: translate(-50%, 8px); } }
 
-#hud-bar { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 8px; }
+/* Sound, Help and Save: a small plate in the bottom-left corner (centred on phones, where the thumb pad lives) */
+#hud-bar { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); left: calc(env(safe-area-inset-left, 0px) + 12px); display: flex; gap: 6px; padding: 8px; }
+#hud-bar .hb { width: 54px; }
+#hud-tool { left: calc(env(safe-area-inset-left, 0px) + 214px) !important; }
+.touch #hud-bar { left: 50%; transform: translateX(-50%); }
+.touch #hud-bar .hb { width: 44px; }
+@media (max-width: 560px) { #hud-bar .hb { width: 42px; } #hud-tool { left: calc(env(safe-area-inset-left, 0px) + 172px) !important; } }
 .hb { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 62px; padding: 7px 4px 5px; border-radius: 9px; border: 1px solid var(--steel-line); background: linear-gradient(180deg, #2a3445, #1a212c); color: var(--text); cursor: pointer; font: 800 11px var(--font-ui); transition: transform .12s, border-color .15s, box-shadow .15s; }
 .hb svg { width: 22px; height: 22px; color: var(--amber); }
 .hb:hover { transform: translateY(-3px); border-color: var(--amber); box-shadow: 0 6px 16px rgba(255,180,58,.18); }
@@ -374,6 +380,28 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 .net-off p { margin: 10px auto 0; max-width: 520px; line-height: 1.5; }
 @media (max-width: 640px) { .net-cols, .net-players { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { #net-chip { top: calc(env(safe-area-inset-top, 0px) + 12px); } }
+/* the one-time welcome gift countdown */
+#gift-chip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 100px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 16px 9px 8px; border-radius: 999px; overflow: hidden;
+  border: 1px solid #ffd23f; background: linear-gradient(180deg, rgba(58,42,8,.94), rgba(24,18,6,.94)); color: var(--text); cursor: pointer; white-space: nowrap; box-shadow: 0 0 22px rgba(255,210,63,.28), 0 6px 16px rgba(0,0,0,.4); }
+#gift-chip .g-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23f 55%, #c98a12); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); animation: giftWiggle 2.4s ease-in-out infinite; }
+#gift-chip .g-ico svg { width: 18px; height: 18px; color: #3a2600; stroke-width: 2.4; }
+#gift-chip .g-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; gap: 2px; }
+#gift-chip small { font: 900 9px var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: #ffd23f; }
+#gift-chip b { font: 20px/1 var(--font-display); color: #fff; font-variant-numeric: tabular-nums; }
+#gift-chip .g-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.1); }
+#gift-chip .g-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffb43a, #ffd23f); transition: width .5s linear; }
+#gift-chip.ready { animation: giftReady .9s ease-in-out infinite; }
+#gift-chip.ready b { font-size: 15px; color: #ffd23f; }
+@keyframes giftWiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-14deg); } 90% { transform: rotate(12deg); } 95% { transform: rotate(-6deg); } }
+@keyframes giftReady { 50% { box-shadow: 0 0 34px rgba(255,210,63,.7), 0 6px 16px rgba(0,0,0,.4); } }
+.has-gift #toasts { top: calc(env(safe-area-inset-top, 0px) + 158px); }
+.has-gift.has-room #gift-chip { top: calc(env(safe-area-inset-top, 0px) + 146px); }
+.has-gift.has-room #toasts { top: calc(env(safe-area-inset-top, 0px) + 204px); }
+@media (max-width: 900px) { #gift-chip { top: calc(env(safe-area-inset-top, 0px) + 12px); } .has-gift.has-room #gift-chip { top: calc(env(safe-area-inset-top, 0px) + 54px); } }
+.touch #gift-chip { top: calc(env(safe-area-inset-top, 0px) + 12px); padding: 5px 12px 7px 6px; gap: 8px; }
+.touch #gift-chip .g-ico { width: 24px; height: 24px; }
+.touch #gift-chip b { font-size: 16px; }
+.touch.has-gift.has-room #gift-chip, .touch .has-gift.has-room #gift-chip { top: calc(env(safe-area-inset-top, 0px) + 50px); }
 .touch #net-chip { top: calc(env(safe-area-inset-top, 0px) + 12px); padding: 6px 12px; font-size: 12px; }
 
 /* ---------- phones must be turned sideways ---------- */
@@ -550,6 +578,7 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
     </div>
 
     <button id="net-chip" data-act="open" data-arg="online" hidden><span></span></button>
+    <button id="gift-chip" data-act="gift" hidden><span class="g-ico"></span><span class="g-txt"><small>Welcome gift</small><b id="gift-time">5:00</b></span><i class="g-bar"><i id="gift-fill"></i></i></button>
 
     <div id="hud-machines" class="plate">
       <div class="lbl">Auto-Miners</div>
@@ -616,17 +645,17 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 </div>
 
 <div id="rotate" role="alert"><div class="phone"></div><b>Turn your phone sideways</b><p>Deep Claim plays in landscape so you can see more of the mine. Rotate your phone to keep digging.</p></div>
-<script src="js/util.js?v=7"></script>
-<script src="js/data.js?v=7"></script>
-<script src="js/world.js?v=7"></script>
-<script src="js/audio.js?v=7"></script>
-<script src="js/sprites.js?v=7"></script>
-<script src="js/particles.js?v=7"></script>
-<script src="js/entities.js?v=7"></script>
-<script src="js/render.js?v=7"></script>
-<script src="js/ui.js?v=7"></script>
-<script src="js/touch.js?v=7"></script>
-<script src="js/peerlink.js?v=7"></script>
-<script src="js/net.js?v=7"></script>
-<script src="js/progress.js?v=7"></script>
-<script src="js/game.js?v=7"></script>
+<script src="js/util.js?v=9"></script>
+<script src="js/data.js?v=9"></script>
+<script src="js/world.js?v=9"></script>
+<script src="js/audio.js?v=9"></script>
+<script src="js/sprites.js?v=9"></script>
+<script src="js/particles.js?v=9"></script>
+<script src="js/entities.js?v=9"></script>
+<script src="js/render.js?v=9"></script>
+<script src="js/ui.js?v=9"></script>
+<script src="js/touch.js?v=9"></script>
+<script src="js/peerlink.js?v=9"></script>
+<script src="js/net.js?v=9"></script>
+<script src="js/progress.js?v=9"></script>
+<script src="js/game.js?v=9"></script>

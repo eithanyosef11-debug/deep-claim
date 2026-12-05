@@ -16,6 +16,7 @@ const ICON = {
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M5 3.5h11l3.5 3.5v13.5H5z"/><path d="M8 3.5v5h7v-5"/><rect x="8" y="13" width="8" height="5.5" rx="1"/></svg>',
   users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="16.8" cy="9" r="2.5"/><path d="M16.5 13.6c2.4.2 4 1.8 4.5 4.6"/></svg>',
+  gift: '<svg viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8.5h14V12M12 8v12.5"/><path d="M12 8c-1.5-3.5-5.5-4-5.5-1.5S10 8 12 8zM12 8c1.5-3.5 5.5-4 5.5-1.5S14 8 12 8z"/></svg>',
   book: '<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 7.5h7M9 11h5"/></svg>',
   scroll: '<svg viewBox="0 0 24 24"><path d="M7 3.5h11a2 2 0 0 1 2 2V7h-4"/><path d="M16 7v11.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V17h10"/><path d="M7 3.5a2 2 0 0 0-2 2V17"/><path d="M8.5 8.5h4M8.5 12h4"/></svg>',
   gem: '<svg viewBox="0 0 24 24"><path d="M6.5 4h11L21 9l-9 11L3 9z"/><path d="M3 9h18M9.5 4 8 9l4 11 4-11-1.5-5"/></svg>',
@@ -30,7 +31,7 @@ const UI = {
     const $ = (id) => document.getElementById(id);
     ['money-val', 'bag-val', 'depth-val', 'plot-name', 'layer-name', 'tool-icon', 'tool-name', 'tool-stats', 'mach-list', 'prompt', 'prompt-text',
       'toasts', 'bigsell', 'bs-amount', 'bs-sub', 'bs-record', 'discovery', 'disc-gem', 'disc-kicker', 'disc-name', 'disc-rarity', 'disc-value',
-      'panel-wrap', 'panel', 'panel-kicker', 'panel-title', 'panel-body', 'elevator-ui', 'lvl-val', 'xp-fill', 'cr-val', 'ct-badge', 'ev-depth', 'ev-plot', 'ev-fill', 'ev-car', 'minimap', 'btn-sound', 'hud', 'title']
+      'panel-wrap', 'panel', 'panel-kicker', 'panel-title', 'panel-body', 'elevator-ui', 'lvl-val', 'xp-fill', 'cr-val', 'ct-badge', 'gift-time', 'ev-depth', 'ev-plot', 'ev-fill', 'ev-car', 'minimap', 'btn-sound', 'hud', 'title']
       .forEach((id) => { this.el[id] = $(id); });
     document.querySelectorAll('[data-icon]').forEach((n) => { n.insertAdjacentHTML('afterbegin', ICON[n.dataset.icon] || ''); });
     document.addEventListener('click', (e) => {
@@ -66,6 +67,7 @@ const UI = {
       case 'buyMachine': Game.buyMachine(btn, +arg); break;
       case 'carry': Game.carryFromStorage(+arg); break;
       case 'buyPlot': Game.buyPlot(btn); break;
+      case 'gift': this.toast(Progress.giftHint(), 'info'); break;
       case 'claimC': Progress.claim(+arg, btn); break;
       case 'skipC': Progress.skip(+arg); break;
       case 'buyCr': Progress.buyCrystal(arg, btn); break;
@@ -551,6 +553,7 @@ const UI = {
       if (c) { c.hidden = !chip; c.querySelector('span').textContent = chip; }
     }
     this.set('plot-name', where);
+    this.renderGift(chip);
     this.set('layer-name', depthRow <= 0 ? 'Surface' : World.layerName(depthRow));
     // tool card
     const ti = G.equipped;
@@ -601,6 +604,25 @@ const UI = {
     // minimap
     this.mapT = (this.mapT || 0) - dt;
     if (this.mapT <= 0) { this.mapT = 0.1; this.drawMinimap(t); }
+  },
+  /* countdown to the one-time welcome gift (counts real play time only) */
+  renderGift(roomChip) {
+    const show = G.started && !G.bonus;
+    if (this.last.gift !== show) {
+      this.last.gift = show;
+      document.getElementById('gift-chip').hidden = !show;
+      document.getElementById('game').classList.toggle('has-gift', show);
+      if (show) document.querySelector('#gift-chip .g-ico').innerHTML = ICON.gift;
+    }
+    if (this.last.room !== !!roomChip) { this.last.room = !!roomChip; document.getElementById('game').classList.toggle('has-room', !!roomChip); }
+    if (!show) return;
+    const left = Math.max(0, BONUS_AFTER - G.stats.playTime);
+    const txt = left > 0 ? fmtClock(left) : Net.stash ? 'Back home' : 'Ready!';
+    this.set('gift-time', txt);
+    const w = `${((1 - left / BONUS_AFTER) * 100).toFixed(1)}%`;
+    if (this.last.giftW !== w) { this.last.giftW = w; document.getElementById('gift-fill').style.width = w; }
+    const ready = left <= 0;
+    if (this.last.giftReady !== ready) { this.last.giftReady = ready; document.getElementById('gift-chip').classList.toggle('ready', ready); }
   },
   renderMachines() {
     const ms = Net.teamGuest() ? Net.teamMl : G.machines;

@@ -42,6 +42,7 @@ const sellMult = () => (1 + 0.1 * G.up.market) * (1 + 0.25 * crystalLvl('value')
 const BONUS_AFTER = 300;
 const BONUS_GOOD_PLAY = 10000;
 const BONUS_SHARE = 0.75;
+const fmtClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const CONTRACT_NPC = {
   merchant: { name: 'Mabel', role: 'Merchant', color: '#2f9e5b' },
@@ -232,6 +233,11 @@ const Progress = {
   },
 
   /* ---------------- the one-time 5-minute bonus ---------------- */
+  giftHint() {
+    const left = Math.max(0, BONUS_AFTER - G.stats.playTime);
+    if (left > 0) return `Keep playing! In ${fmtClock(left)} the town gives you a one-time cash gift.`;
+    return Net.stash ? 'Your gift waits until you are back in your own mine.' : 'Your gift is ready! Close the menu to get it.';
+  },
   checkBonus() {
     if (G.bonus || Net.stash || G.stats.playTime < BONUS_AFTER || UI.panel) return;
     let bag = 0; for (const k in G.inv) bag += G.inv[k].v;
