@@ -3,7 +3,7 @@
    Deep Claim — player, elevators, Auto-Miners, NPCs
    ========================================================================== */
 
-const IMPACT = { hands: 0.58, shovel: 0.66, pick: 0.72, hammer: 0.5, drill: 0.5, laser: 0.5 };
+const IMPACT = { hands: 0.58, shovel: 0.66, pick: 0.72, hammer: 0.5, drill: 0.5, laser: 0.5, mech: 0.55 };
 
 /* ============================== PLAYER ============================== */
 const Player = {
@@ -167,33 +167,75 @@ const Player = {
       if (M.phase > 0) { M.phase += dt * T.rate * 1.6; if (M.phase >= 1) M.phase = 0; }
       this.strain = approach(this.strain, 0, dt * 1.6);
     }
-    const cont = T.kind === 'hammer' || T.kind === 'drill' || T.kind === 'laser';
+    const cont = T.kind === 'hammer' || T.kind === 'drill' || T.kind === 'laser' || T.kind === 'mech';
     Sfx.setTool(cont && M.active ? 1 : 0, T.kind);
     if (this.strain > 0.3) {
       this.sweatT -= dt;
       if (this.sweatT <= 0) { this.sweatT = rand(0.25, 0.6) / this.strain; FX.sweat(this.x + this.facing * 5, this.y - 54, this.facing); }
     }
   },
-  hit(tgt) {
-    const p = World.holeAt(tgt.tx);
-    if (p < 0) return;
-    const c = tgt.tx - World.hole0(p), r = tgt.ty;
-    if (World.isDug(p, c, r)) return;
-    const hp = World.blockHP(p, c, r), dmg = toolDamage(G.equipped, G.up.strength);
-    const key = p * 1e8 + r * 8 + c;
-    let e = this.dmg.get(key);
-    if (!e) { e = { d: 0, t: 0 }; this.dmg.set(key, e); }
-    e.d += dmg; e.t = G.clock;
-    const need = hp / dmg;
-    this.strain = approach(this.strain, clamp((need - 2.5) / 10, 0, 1), 0.35);
-    const m = MATERIALS[World.matAt(p, c, r)];
-    Game.onHit(p, c, r, m, need);
-    if (e.d >= hp) {
-      this.dmg.delete(key); this.mine.cool = 0.07;
-      Game.breakBlock(p, c, r, 'player');
-      // dug out the block right under your feet at the surface: fall through the walkway
-      if (r === 0 && tgt.tx === this.cellX() && this.onCatwalk()) { this.drop = true; this.grounded = false; this.vy = 80; }
+  /* every block one hit reaches: the target first, then the rest of the tool's shape (always inside the hole) */
+  areaCells(tgt, ti = G.equipped) {
+    const T = TOOLS[ti], p = World.holeAt(tgt.tx);
+    if (p < 0 || (!T.area && T.kind !== 'mech')) return [tgt];
+    const h0 = World.hole0(p), out = [tgt];
+    const add = (tx, ty) => {
+      if (tx < h0 || tx >= h0 + HOLE_W || out.some((q) => q.tx === tx && q.ty === ty)) return;
+      if (World.isMinable(tx, ty, G.plotsOwned)) out.push({ tx, ty });
+    };
+    if (T.kind === 'mech') {
+      const c0 = clamp(tgt.tx - (T.mw >> 1), h0, h0 + HOLE_W - T.mw), dir = tgt.ty < this.cellY() ? -1 : 1;
+      for (let k = 0; k < T.md; k++) for (let c = c0; c < c0 + T.mw; c++) add(c, tgt.ty + k * dir);
+    } else if (T.area === 'row') {
+      for (let d = 1; d <= T.aw >> 1; d++) { add(tgt.tx - d, tgt.ty); add(tgt.tx + d, tgt.ty); }
+    } else if (T.area === 'cross') {
+      add(tgt.tx - 1, tgt.ty); add(tgt.tx + 1, tgt.ty); add(tgt.tx, tgt.ty + 1); add(tgt.tx, tgt.ty - 1);
     }
+    return out;
+  },
+  hit(tgt) {
+    const cells = this.areaCells(tgt), many = cells.length > 1, dmg = toolDamage(G.equipped, G.up.strength);
+    let sum = 0, broke = 0, fall = false, sx = 0, sy = 0;
+    cells.forEach((cell, i) => {
+      const p = World.holeAt(cell.tx);
+      if (p < 0) return;
+      const c = cell.tx - World.hole0(p), r = cell.ty;
+      if (World.isDug(p, c, r)) return;
+      const hp = World.blockHP(p, c, r), key = p * 1e8 + r * 8 + c;
+      let e = this.dmg.get(key);
+      if (!e) { e = { d: 0, t: 0 }; this.dmg.set(key, e); }
+      e.d += dmg; e.t = G.clock;
+      const m = MATERIALS[World.matAt(p, c, r)];
+      if (i === 0) {
+        const need = hp / dmg;
+        this.strain = approach(this.strain, clamp((need - 2.5) / 10, 0, 1), 0.35);
+        Game.onHit(p, c, r, m, need);
+      } else if (Math.random() < 0.25) FX.dust((cell.tx + 0.5) * TILE, (r + 0.5) * TILE, MATERIALS[World.fillerAt(p, c, r)].c3, 1, 0.5);
+      if (e.d >= hp) {
+        this.dmg.delete(key);
+        const res = Game.breakBlock(p, c, r, 'player', null, many ? broke : -1);
+        broke++; sum += res.value; sx += (cell.tx + 0.5) * TILE; sy += (r + 0.5) * TILE;
+        // dug out the block right under your feet at the surface: fall through the walkway
+        if (r === 0 && cell.tx === this.cellX() && this.onCatwalk()) fall = true;
+      }
+    });
+    if (broke) this.mine.cool = 0.07;
+    if (many && broke > 1) {
+      FX.text(sx / broke, sy / broke - 20, `+${money(sum * sellMult())}`, '#3dff7a', 22 + Math.min(14, broke * 1.2), 1.4);
+      FX.text(sx / broke, sy / broke + 8, `${broke} blocks!`, '#ffffff', 13, 1.2);
+      R.addShake(0.08 + Math.min(0.25, broke * 0.02));
+      if (Math.random() < 0.6) Sfx.hammer();
+    }
+    if (fall) { this.drop = true; this.grounded = false; this.vy = 80; }
+  },
+  /* where the driven machine is drawn: inside a hole it squeezes to fit between the walls */
+  mechX(px = this.x, py = this.y, ti = G.equipped) {
+    const T = TOOLS[ti];
+    if (T.kind !== 'mech' || py <= 2) return px;
+    const p = World.holeAt(Math.floor(px / TILE));
+    if (p < 0) return px;
+    const L = World.hole0(p) * TILE, half = (T.mw * TILE) / 2;
+    return clamp(px, L + half, L + HOLE_W * TILE - half);
   },
 
   updateElevator(dt, busy) {

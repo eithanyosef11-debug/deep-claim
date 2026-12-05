@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 6;
+const GAME_VER = 7;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -587,6 +587,10 @@ const Net = {
       if (r.inElev >= 0 && this.mode === 'shared') {
         // a little cage so it reads as riding an elevator
         x.fillStyle = 'rgba(43,50,64,0.85)'; x.fillRect(r.x - 26, r.y - TILE + 4, 52, TILE - 4);
+      }
+      if (TOOLS[r.tool].kind === 'mech' && !r.carry && r.inElev < 0) {
+        R.drawMechAt(x, t, r.tool, r.x, r.y, r.facing, r.mine, r.moving, r.walk, Math.sin(t * 1.3 + r.x) > 0.985, pal);
+        continue;
       }
       x.save(); x.translate(r.x, r.y);
       drawMiner(x, {

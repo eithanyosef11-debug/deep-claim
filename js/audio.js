@@ -247,7 +247,7 @@ const Sfx = {
     const t = this.ctx.currentTime;
     const laser = kind === 'laser';
     L.o.type = laser ? 'sine' : 'sawtooth';
-    L.o.frequency.setTargetAtTime(laser ? 880 : kind === 'hammer' ? 60 : 210, t, 0.05);
+    L.o.frequency.setTargetAtTime(laser ? 880 : kind === 'hammer' ? 60 : kind === 'mech' ? 70 : 210, t, 0.05);
     L.f.frequency.setTargetAtTime(laser ? 1760 : 1300, t, 0.05);
     L.g.gain.setTargetAtTime(this.muted ? 0 : clamp(level, 0, 1) * (laser ? 0.05 : 0.07), t, 0.05);
   },

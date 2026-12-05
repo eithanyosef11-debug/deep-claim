@@ -169,7 +169,7 @@ const UI = {
       kicker: 'BACKPACK & DISCOVERIES', title: 'Index',
       html: `<div class="inv-total"><div><small>Your backpack sells for</small><b class="money">${money(total * bonus)}</b></div><div><small>${fmtNum(count)} pieces in the backpack</small><b class="money soft">Sell bonus +${Math.round((bonus - 1) * 100)}%</b></div></div>
         <div class="inv-list">${rows}</div>
-        <p class="note">Sell everything at the Selling Stand next to Plot 1. Prices already include your sell bonus (Market Contracts and Rich Veins), depth and plot bonuses.</p>`,
+        <p class="note">Sell everything at the Selling Stand next to Plot 1. Prices already include your sell bonus (Market Contracts and Rebirth), depth and plot bonuses.</p>`,
     };
   },
   panel_equipment() {
@@ -187,15 +187,16 @@ const UI = {
     const here = Game.atBuilding('shop');
     const rows = TOOLS.map((T, i) => {
       const own = G.tools.includes(i), eq = G.equipped === i, can = G.money >= T.price;
-      const dps = toolDps(i, G.up.strength), cur = toolDps(G.equipped, G.up.strength);
+      const dps = toolDps(i, G.up.strength), cur = toolDps(G.equipped, G.up.strength) * toolBlocks(G.equipped), eff = dps * toolBlocks(i);
       let btn;
       if (eq) btn = '<span class="tag good">Equipped</span>';
       else if (own) btn = `<button class="btn" data-act="equip" data-arg="${i}">Equip</button>`;
       else if (gateLevel() < TOOL_REQ[i]) btn = `<div class="price no">${money(T.price)}</div>${this.lockTag(TOOL_REQ[i])}`;
       else if (!here) btn = `<div class="price ${can ? '' : 'no'}">${money(T.price)}</div>${this.notHere('shop')}`;
       else btn = `<div class="price ${can ? '' : 'no'}">${money(T.price)}</div><button class="btn buy" data-act="buyTool" data-arg="${i}" ${can ? '' : 'disabled'}>Buy</button>`;
-      const gain = !own && cur > 0 && dps / cur >= 1.05 ? `<span class="gain">x${(dps / cur).toFixed(1)} faster</span>` : '';
-      return `<div class="row${own ? ' owned' : gateLevel() < TOOL_REQ[i] ? ' dim' : ''}"><img src="${Icons.tool(i)}" alt=""><div class="row-main"><b>${T.name}</b><span>${T.desc}</span><span class="stats">Power ${fmtStat(toolDamage(i, G.up.strength))} · ${T.rate} hits/s · <b>${fmtStat(dps)} dmg/s</b> ${gain}</span></div><div class="row-buy">${btn}</div></div>`;
+      const gain = !own && cur > 0 && eff / cur >= 1.05 ? `<span class="gain">x${eff / cur >= 100 ? fmtNum(Math.round(eff / cur)) : (eff / cur).toFixed(1)} faster</span>` : '';
+      const area = toolBlocks(i) > 1 ? ` · <b class="digs">${T.kind === 'mech' ? 'Drive it! ' : ''}Digs ${toolBlocksText(i)}</b>` : '';
+      return `<div class="row${own ? ' owned' : gateLevel() < TOOL_REQ[i] ? ' dim' : ''}"><img src="${Icons.tool(i)}" alt=""><div class="row-main"><b>${T.name}</b><span>${T.desc}</span><span class="stats">Power ${fmtStat(toolDamage(i, G.up.strength))} · ${T.rate} hits/s · <b>${fmtStat(dps)} dmg/s</b>${area} ${gain}</span></div><div class="row-buy">${btn}</div></div>`;
     }).join('');
     return { kicker: here ? 'BRUNO\'S FORGE' : 'CATALOG', title: 'Equipment Shop', html: `<div class="rows">${rows}</div>` };
   },

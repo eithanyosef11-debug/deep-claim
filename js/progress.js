@@ -6,7 +6,7 @@
 
 const MAX_LEVEL = 100;
 /* the level each item unlocks at (same order as TOOLS / PLOTS / MACHINE_MODELS) */
-const TOOL_REQ = [1, 1, 3, 6, 10, 14, 18, 23, 28, 33, 39, 45, 52, 60, 68];
+const TOOL_REQ = [1, 1, 3, 6, 10, 14, 18, 23, 28, 33, 39, 45, 52, 60, 68, 71, 74, 77, 80, 83, 86, 89, 92, 96, 100];
 const PLOT_REQ = [1, 5, 12, 22, 32, 42, 52, 62, 72, 82];
 const MACH_REQ = [10, 18, 26, 34, 44, 54, 64, 74, 84, 94];
 const xpNeed = (L) => Math.floor(40 * Math.pow(L, 1.45) + 60);

@@ -386,7 +386,7 @@ const Game = {
     const cx = (World.hole0(p) + c + 0.5) * TILE, cy = (r + 0.5) * TILE;
     const dx = Player.x - cx, dy = Player.y - 30 - cy, d = Math.hypot(dx, dy) || 1;
     const hx = cx + (dx / d) * 26, hy = cy + (dy / d) * 26;
-    const T = TOOLS[G.equipped], cont = T.kind === 'hammer' || T.kind === 'drill' || T.kind === 'laser';
+    const T = TOOLS[G.equipped], cont = T.kind === 'hammer' || T.kind === 'drill' || T.kind === 'laser' || T.kind === 'mech';
     const hard = clamp(need / 12, 0, 1);
     FX.chunks(hx, hy, m, cont ? 1 : 3, 0.55, dx / d, dy / d - 0.6);
     if (!cont || Math.random() < 0.3) FX.dust(hx, hy, MATERIALS[World.fillerAt(p, c, r)].c3, 1, 0.55);
@@ -409,24 +409,28 @@ const Game = {
     Progress.onBlock(m, p, r, src);
     return { m, value, first };
   },
-  breakBlock(p, c, r, source, machine) {
+  /* area: -1 for a normal break, else the index of this block inside one multi-block hit (quieter effects) */
+  breakBlock(p, c, r, source, machine, area = -1) {
     const fillerCol = MATERIALS[World.fillerAt(p, c, r)].c3;
     const res = this.collect(p, c, r, source), m = res.m;
     const cx = (World.hole0(p) + c + 0.5) * TILE, cy = (r + 0.5) * TILE;
     const byPlayer = source === 'player';
     if (R.isVisible(cx, cy, 160)) {
       const big = m.kind === 'ore' ? 1 + m.rarity * 0.22 : 1;
-      FX.chunks(cx, cy, m, byPlayer ? 14 + m.rarity * 3 : 7, big, byPlayer ? (Player.x - cx) * 0.01 : 0, -1);
-      FX.dust(cx, cy, fillerCol, byPlayer ? 5 : 3, 1);
+      const quiet = area >= 0 && m.kind !== 'ore';
+      FX.chunks(cx, cy, m, quiet ? 5 : byPlayer ? 14 + m.rarity * 3 : 7, big, byPlayer ? (Player.x - cx) * 0.01 : 0, -1);
+      FX.dust(cx, cy, fillerCol, quiet ? 2 : byPlayer ? 5 : 3, 1);
       if (m.kind === 'ore') {
         FX.ring(cx, cy, m.c1, 46 + m.rarity * 14, 0.45, 3 + m.rarity * 0.5);
         if (m.glow > 0) FX.glints(cx, cy, m.c3, 5 + m.rarity * 3, 28);
         if (m.rarity >= 2) FX.sparks(cx, cy, m.c3, 10 + m.rarity * 4, 1);
       }
-      Sfx.brk(m, byPlayer ? 1 : 0.45);
+      if (area <= 0 || m.kind === 'ore') Sfx.brk(m, byPlayer ? 1 : 0.45);
       const size = byPlayer ? 18 + Math.min(m.rarity * 4, 18) + (m.kind === 'ore' ? 4 : 0) : 13 + m.rarity * 2;
-      FX.text(cx, cy - 12, '+' + money(res.value * sellMult()), m.kind === 'ore' && m.rarity >= 2 ? '#7dffb0' : '#3dff7a', size, byPlayer ? 1.2 : 0.9);
-      if (byPlayer) {
+      if (!quiet) FX.text(cx, cy - 12, '+' + money(res.value * sellMult()), m.kind === 'ore' && m.rarity >= 2 ? '#7dffb0' : '#3dff7a', size, byPlayer ? 1.2 : 0.9);
+      if (byPlayer && quiet) {
+        if (area % 3 === 0) FX.item(cx, cy, m.index, () => ({ x: Player.x, y: Player.y - 34 }), null, 0.05, -90);
+      } else if (byPlayer) {
         Touch.buzz(m.kind === 'ore' ? 18 : 8);
         FX.item(cx, cy, m.index, () => ({ x: Player.x, y: Player.y - 34 }), () => Sfx.pop(), 0.05, -90);
         R.addShake(0.05 + (m.kind === 'ore' ? m.rarity * 0.06 : 0));

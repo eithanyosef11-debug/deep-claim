@@ -166,7 +166,7 @@ const R = {
   /* ---------------- frame ---------------- */
   draw(t) {
     const x = this.x, s = this.scale, d = this.dpr;
-    this.lights.length = 0; this.glowOres.length = 0;
+    this.lights.length = 0; this.glowOres.length = 0; this.mechGlows = [];
     const sun = Math.sin(G.time * TAU);
     this.dayness = clamp(sun * 2.2 + 0.55, 0, 1);
     x.setTransform(d, 0, 0, d, 0, 0);
@@ -1258,8 +1258,26 @@ const R = {
   },
 
   /* ---------------- characters ---------------- */
+  /* a driven digging machine (you or a friend): body now, its glow later in drawGlows */
+  drawMechAt(x, t, ti, px, py, facing, M, moving, walk, blink, pal) {
+    const T = TOOLS[ti], mx = Player.mechX(px, py, ti);
+    const s = { facing, t, active: !!(M && M.active), ext: mechExt(M), phase: M ? M.phase : 0, alt: M ? M.alt : false, moving, walk, blink, pal };
+    const shake = s.active ? (Math.random() - 0.5) * 2.2 : 0;
+    x.save(); x.translate(mx + shake, py); drawMech(x, ti, s); x.restore();
+    this.mechGlows.push({ ti, x: mx + shake, y: py, s: { ...s, glow: true } });
+    if (s.active && Math.random() < 0.5) FX.dust(mx + rand(-T.mw, T.mw) * TILE * 0.45, py + 4, '#a89478', 1, 0.7);
+    const lr = (4.2 + 0.6 * G.up.lamp) * TILE;
+    this.lights.push({ x: mx, y: py - 80, r: lr * 1.25, i: 1 });
+    this.lights.push({ x: mx + facing * T.mw * TILE * 0.45, y: py - 40, r: lr * 0.7, i: 0.8 });
+    if (s.active) this.lights.push({ x: mx, y: py + T.md * TILE * 0.5, r: T.mw * TILE * 0.7, i: 0.7 });
+  },
   drawPlayer(x, t) {
     const P = Player, pose = P.pose();
+    if (TOOLS[G.equipped].kind === 'mech' && !P.carrying && P.inElev < 0) {
+      this.drawMechAt(x, t, G.equipped, P.x, P.y, P.facing, P.mine, P.moving, P.walk, P.blink);
+      if (P.newToolT > 0 && Math.random() < 0.7) FX.glints(P.mechX() + rand(-120, 120), P.y - rand(20, 140), '#ffe680', 1, 30);
+      return;
+    }
     x.save(); x.translate(P.x, P.y);
     drawMiner(x, {
       facing: P.facing, walk: P.walk, moving: P.moving, grounded: P.grounded, tier: gearTier(G.equipped), toolIdx: G.equipped,
@@ -1348,19 +1366,22 @@ const R = {
       x.fillStyle = g; x.fillRect(gx - r, gy - r, r * 2, r * 2);
       if (Math.random() < 0.02 * m.glow) FX.glints(gx, gy, m.c3, 1, 26);
     }
-    // laser beam
+    // laser beam (one per block for the multi-beam cutters)
     const T = TOOLS[G.equipped];
     if (T.kind === 'laser' && Player.mine.active && Player.mine.tgt) {
-      const tg = Player.mine.tgt, P = Player;
-      const sx = P.x + P.facing * 34, sy = P.y - 33 + Math.sin(Player.mine.aim) * 30;
-      const ex = (tg.tx + 0.5) * TILE + rand(-6, 6), ey = (tg.ty + 0.5) * TILE + rand(-6, 6);
-      x.lineCap = 'round';
-      x.strokeStyle = rgba(T.glow, 0.35); x.lineWidth = 14; x.beginPath(); x.moveTo(sx, sy); x.lineTo(ex, ey); x.stroke();
-      x.strokeStyle = rgba(T.glow, 0.8); x.lineWidth = 6; x.stroke();
-      x.strokeStyle = 'rgba(255,255,255,0.95)'; x.lineWidth = 2; x.stroke();
-      const g = x.createRadialGradient(ex, ey, 0, ex, ey, 34); g.addColorStop(0, rgba('#ffffff', 0.8)); g.addColorStop(0.4, rgba(T.glow, 0.5)); g.addColorStop(1, rgba(T.glow, 0));
-      x.fillStyle = g; x.fillRect(ex - 34, ey - 34, 68, 68);
+      const P = Player, sx = P.x + P.facing * 34, sy = P.y - 33 + Math.sin(Player.mine.aim) * 30;
+      Player.areaCells(Player.mine.tgt).forEach((tg, i) => {
+        const ex = (tg.tx + 0.5) * TILE + rand(-6, 6), ey = (tg.ty + 0.5) * TILE + rand(-6, 6), k = i ? 0.7 : 1;
+        x.lineCap = 'round';
+        x.strokeStyle = rgba(T.glow, 0.35 * k); x.lineWidth = 14 * k; x.beginPath(); x.moveTo(sx, sy); x.lineTo(ex, ey); x.stroke();
+        x.strokeStyle = rgba(T.glow, 0.8 * k); x.lineWidth = 6 * k; x.stroke();
+        x.strokeStyle = 'rgba(255,255,255,0.95)'; x.lineWidth = 2; x.stroke();
+        const g = x.createRadialGradient(ex, ey, 0, ex, ey, 34); g.addColorStop(0, rgba('#ffffff', 0.8)); g.addColorStop(0.4, rgba(T.glow, 0.5)); g.addColorStop(1, rgba(T.glow, 0));
+        x.fillStyle = g; x.fillRect(ex - 34, ey - 34, 68, 68);
+      });
     }
+    // glowing parts of driven machines
+    for (const m of this.mechGlows || []) { x.save(); x.translate(m.x, m.y); drawMech(x, m.ti, m.s); x.restore(); }
     // lamp posts at night
     for (const L of this.lights) if (L.lamp) { const [lx2, ly2] = L.lamp; const g = x.createRadialGradient(lx2, ly2, 0, lx2, ly2, 46); g.addColorStop(0, `rgba(255,220,140,${0.5 * L.i})`); g.addColorStop(1, 'rgba(255,220,140,0)'); x.fillStyle = g; x.fillRect(lx2 - 46, ly2 - 46, 92, 92); }
     x.restore();
@@ -1382,13 +1403,17 @@ const R = {
     if (!tg) return;
     const X = tg.tx * TILE, Y = tg.ty * TILE, a = P.mine.tgt ? 0.95 : 0.5 + 0.2 * Math.sin(t * 6);
     const s = 14, inset = P.mine.tgt ? 2 + Math.sin(t * 20) : 3;
-    x.strokeStyle = `rgba(255,255,255,${a})`; x.lineWidth = 3; x.lineCap = 'round';
-    x.beginPath();
-    x.moveTo(X + inset, Y + inset + s); x.lineTo(X + inset, Y + inset); x.lineTo(X + inset + s, Y + inset);
-    x.moveTo(X + TILE - inset - s, Y + inset); x.lineTo(X + TILE - inset, Y + inset); x.lineTo(X + TILE - inset, Y + inset + s);
-    x.moveTo(X + inset, Y + TILE - inset - s); x.lineTo(X + inset, Y + TILE - inset); x.lineTo(X + inset + s, Y + TILE - inset);
-    x.moveTo(X + TILE - inset - s, Y + TILE - inset); x.lineTo(X + TILE - inset, Y + TILE - inset); x.lineTo(X + TILE - inset, Y + TILE - inset - s);
-    x.stroke();
+    x.lineCap = 'round';
+    P.areaCells(tg).forEach((c, i) => {
+      const X2 = c.tx * TILE, Y2 = c.ty * TILE, s2 = i ? 10 : s;
+      x.strokeStyle = `rgba(255,255,255,${i ? a * 0.55 : a})`; x.lineWidth = i ? 2 : 3;
+      x.beginPath();
+      x.moveTo(X2 + inset, Y2 + inset + s2); x.lineTo(X2 + inset, Y2 + inset); x.lineTo(X2 + inset + s2, Y2 + inset);
+      x.moveTo(X2 + TILE - inset - s2, Y2 + inset); x.lineTo(X2 + TILE - inset, Y2 + inset); x.lineTo(X2 + TILE - inset, Y2 + inset + s2);
+      x.moveTo(X2 + inset, Y2 + TILE - inset - s2); x.lineTo(X2 + inset, Y2 + TILE - inset); x.lineTo(X2 + inset + s2, Y2 + TILE - inset);
+      x.moveTo(X2 + TILE - inset - s2, Y2 + TILE - inset); x.lineTo(X2 + TILE - inset, Y2 + TILE - inset); x.lineTo(X2 + TILE - inset, Y2 + TILE - inset - s2);
+      x.stroke();
+    });
     // HP bar while mining
     if (P.mine.tgt) {
       const p = World.holeAt(tg.tx);
