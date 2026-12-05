@@ -16,6 +16,7 @@ const ICON = {
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M5 3.5h11l3.5 3.5v13.5H5z"/><path d="M8 3.5v5h7v-5"/><rect x="8" y="13" width="8" height="5.5" rx="1"/></svg>',
   users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="16.8" cy="9" r="2.5"/><path d="M16.5 13.6c2.4.2 4 1.8 4.5 4.6"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 7.5h7M9 11h5"/></svg>',
   scroll: '<svg viewBox="0 0 24 24"><path d="M7 3.5h11a2 2 0 0 1 2 2V7h-4"/><path d="M16 7v11.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V17h10"/><path d="M7 3.5a2 2 0 0 0-2 2V17"/><path d="M8.5 8.5h4M8.5 12h4"/></svg>',
   gem: '<svg viewBox="0 0 24 24"><path d="M6.5 4h11L21 9l-9 11L3 9z"/><path d="M3 9h18M9.5 4 8 9l4 11 4-11-1.5-5"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
@@ -95,8 +96,10 @@ const UI = {
 
   /* ---------------- panels ---------------- */
   toggle(name) { if (this.panel === name) this.close(); else this.open(name); },
+  markDock() { document.querySelectorAll('.db').forEach((b) => b.classList.toggle('on', b.dataset.arg === this.panel)); },
   open(name) {
     this.panel = name; this.panelSig = '';
+    this.markDock();
     this.el['panel-wrap'].hidden = false;
     this.el.panel.classList.remove('pop'); void this.el.panel.offsetWidth; this.el.panel.classList.add('pop');
     this.renderPanel(true);
@@ -106,6 +109,7 @@ const UI = {
   close() {
     if (!this.panel) return;
     this.panel = null; this.el['panel-wrap'].hidden = true; Sfx.close();
+    this.markDock();
   },
   sig() {
     const atS = (k) => (Game.atBuilding(k) ? 1 : 0);
@@ -149,6 +153,7 @@ const UI = {
     const locked = MATERIALS.filter((m) => !G.discovered[m.id]).sort((a, b) => a.value - b.value);
     const list = disc.concat(locked);
     let total = 0, count = 0;
+    const bonus = sellMult();
     const rows = list.map((m) => {
       const e = G.inv[m.id], disc = !!G.discovered[m.id];
       if (e) { total += e.v; count += e.n; }
@@ -157,14 +162,13 @@ const UI = {
         return `<div class="inv-row locked"><img src="${Icons.mat(m.index, true)}" alt=""><div class="inv-main"><div class="inv-name">???</div><div class="inv-sub">${hint}</div></div><div class="inv-val muted">Undiscovered</div></div>`;
       }
       const R0 = RARITIES[m.rarity];
-      return `<div class="inv-row${e ? '' : ' empty'}"><img src="${Icons.mat(m.index)}" alt=""><div class="inv-main"><div class="inv-name">${m.name.toUpperCase()}</div><div class="inv-sub"><span style="color:${R0.color}">${R0.name}</span> · ${e ? fmtNum(e.n) : 0} ${e && e.n === 1 ? 'piece' : 'pieces'}</div></div><div class="inv-val"><small>Total value</small>${money(e ? e.v : 0)}</div></div>`;
+      return `<div class="inv-row${e ? '' : ' empty'}"><img src="${Icons.mat(m.index)}" alt=""><div class="inv-main"><div class="inv-name">${m.name.toUpperCase()}</div><div class="inv-sub"><span style="color:${R0.color}">${R0.name}</span> · ${e ? fmtNum(e.n) : 0} ${e && e.n === 1 ? 'piece' : 'pieces'}</div></div><div class="inv-val"><small>${money((e && e.n ? e.v / e.n : m.value) * bonus)} each</small>${money(e ? e.v * bonus : 0)}</div></div>`;
     }).join('');
-    const bonus = sellMult();
     return {
-      kicker: 'BACKPACK', title: 'Materials',
-      html: `<div class="inv-total"><div><small>Combined value</small><b class="money">${money(total)}</b></div><div><small>${fmtNum(count)} pieces · Sell bonus +${Math.round((bonus - 1) * 100)}%</small><b class="money soft">Sells for ${money(total * bonus)}</b></div></div>
+      kicker: 'BACKPACK & DISCOVERIES', title: 'Index',
+      html: `<div class="inv-total"><div><small>Your backpack sells for</small><b class="money">${money(total * bonus)}</b></div><div><small>${fmtNum(count)} pieces in the backpack</small><b class="money soft">Sell bonus +${Math.round((bonus - 1) * 100)}%</b></div></div>
         <div class="inv-list">${rows}</div>
-        <p class="note">Sell everything at the Selling Stand next to Plot 1. Values include depth and plot bonuses.</p>`,
+        <p class="note">Sell everything at the Selling Stand next to Plot 1. Prices already include your sell bonus (Market Contracts and Rich Veins), depth and plot bonuses.</p>`,
     };
   },
   panel_equipment() {
@@ -233,7 +237,7 @@ const UI = {
       if (m.state === 'away') st = team ? 'Carried by a friend' : `Carried by ${(Net.remotes.get(m.by) || {}).name || 'a friend'}`;
       else if (m.state === 'storage') { st = 'In storage'; act = here && !Player.carrying ? `<button class="btn" data-act="carry" data-arg="${m.id}">Carry</button>` : ''; }
       else if (m.state === 'carried' || m.state === 'raising') st = 'Being carried';
-      else st = `Digging Plot ${m.plot + 1} · ${Math.max(0, World.plots[m.plot].clearedTo)} m · ${moneyShort(m.rate)}/s`;
+      else st = `Digging Plot ${m.plot + 1} · ${Math.max(0, World.plots[m.plot].clearedTo)} m · ${moneyShort(m.rate * sellMult())}/s`;
       return `<div class="row slim"><img src="${Icons.machine(m.mk)}" alt=""><div class="row-main"><b>${MM.name}</b><span>${st}</span><span class="stats">${fmtNum(machineDps(m.mk, G.up.overdrive))} dmg/s · ${fmtNum(m.mined)} blocks mined</span></div><div class="row-buy">${act}</div></div>`;
     }).join('');
     return {
@@ -282,7 +286,7 @@ const UI = {
         <div><h3>Dig</h3><p>Push the pad into a block to dig it: down digs down, up digs up. Or <b>tap and hold</b> any block next to you.</p></div>
         <div><h3>Use</h3><p>When the <b>Use</b> button glows, tap it (or the message above it) to sell, open shops, ride elevators, buy plots and install machines.</p></div>
         <div><h3>Elevator</h3><p>Push the pad up or down to ride. Use <b>Surface</b> and <b>Deepest</b> for a quick trip. Dig the block beside the shaft to step out.</p></div>
-        <div><h3>Menus</h3><p>The row of buttons opens materials, tools, shop, upgrades, plots, machines, sound, this guide and your save.</p></div>
+        <div><h3>Menus</h3><p>The buttons on the left and right open your index, tools, shop, upgrades, plots, machines, contracts, rebirth and friends. Sound, this guide and your save sit at the bottom.</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
         <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
         <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth trades your claim for Deep Crystals that power up every run.</p></div>
@@ -295,7 +299,7 @@ const UI = {
         <div><h3>Dig</h3><p>Hold the left mouse button on a block next to you, or walk into it. <kbd>S</kbd> digs down, <kbd>W</kbd> digs up.</p></div>
         <div><h3>Interact</h3><p><kbd>E</kbd> sells, opens shops, calls elevators, buys plots and installs machines.</p></div>
         <div><h3>Elevator</h3><p>Hold <kbd>W</kbd>/<kbd>S</kbd> to ride. <kbd>R</kbd> surface, <kbd>F</kbd> deepest. Dig the block on its left to step out.</p></div>
-        <div><h3>Menus</h3><p><kbd>I</kbd> materials · <kbd>Q</kbd> equipment · <kbd>B</kbd> shop · <kbd>U</kbd> upgrades · <kbd>N</kbd> machines · <kbd>P</kbd> plots · <kbd>C</kbd> contracts · <kbd>G</kbd> rebirth · <kbd>L</kbd> level · <kbd>1</kbd>-<kbd>9</kbd> quick equip · <kbd>M</kbd> mute</p></div>
+        <div><h3>Menus</h3><p><kbd>I</kbd> index · <kbd>Q</kbd> equipment · <kbd>B</kbd> shop · <kbd>U</kbd> upgrades · <kbd>N</kbd> machines · <kbd>P</kbd> plots · <kbd>C</kbd> contracts · <kbd>G</kbd> rebirth · <kbd>L</kbd> level · <kbd>1</kbd>-<kbd>9</kbd> quick equip · <kbd>M</kbd> mute</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
         <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
         <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth trades your claim for Deep Crystals that power up every run.</p></div>
@@ -455,7 +459,7 @@ const UI = {
     const r = this.welcome || { blocks: 0, value: 0, secs: 0 };
     return {
       kicker: 'WELCOME BACK', title: 'Your Auto-Miners kept digging',
-      html: `<div class="welcome"><div><small>Away for</small><b>${fmtTime(r.secs)}</b></div><div><small>Blocks dug</small><b>${fmtNum(r.blocks)}</b></div><div><small>Haul value</small><b class="money">${money(r.value)}</b></div></div>
+      html: `<div class="welcome"><div><small>Away for</small><b>${fmtTime(r.secs)}</b></div><div><small>Blocks dug</small><b>${fmtNum(r.blocks)}</b></div><div><small>Haul value</small><b class="money">${money(r.value * sellMult())}</b></div></div>
         <p class="note">It's all in your backpack. Take it to the Selling Stand to cash in.</p>
         <div class="gate-buy"><button class="btn buy big" data-act="close">Back to work</button></div>`,
     };
@@ -485,13 +489,13 @@ const UI = {
   discovery(m, byMachine) {
     this.discMat = m; this.discT = 3.6;
     this.el['disc-kicker'].textContent = byMachine ? 'AUTO-MINER DISCOVERY' : 'NEW DISCOVERY!';
-    this.showBanner(m, `${money(m.value)} each`);
+    this.showBanner(m, `${money(m.value * sellMult())} each`);
   },
   rareFind(m, value) {
     if (this.discT > 1.2 && this.discMat && this.el['disc-kicker'].textContent.includes('DISCOVERY')) return;
     this.discMat = m; this.discT = 2.2;
     this.el['disc-kicker'].textContent = m.rarity >= 5 ? 'LEGENDARY FIND!' : m.rarity >= 3 ? 'HUGE FIND!' : 'RARE FIND!';
-    this.showBanner(m, `+${money(value)}`);
+    this.showBanner(m, `+${money(value * sellMult())}`);
   },
   plotBanner(P, i) {
     this.discMat = MAT[P.bias] || MAT.gold; this.discT = 3.4;
@@ -526,7 +530,7 @@ const UI = {
     const fl = this.moneyFlashT > 0;
     if (this.last.mflash !== fl) { this.last.mflash = fl; this.el['money-val'].classList.toggle('spent', fl); }
     let bag = 0; for (const k in G.inv) bag += G.inv[k].v;
-    this.set('bag-val', money(bag));
+    this.set('bag-val', money(bag * sellMult()));
     // level, XP and crystals
     this.set('lvl-val', `LV ${G.level}`);
     const xpw = `${G.level >= MAX_LEVEL ? 100 : clamp((G.xp / xpNeed(G.level)) * 100, 0, 100).toFixed(1)}%`;
@@ -567,7 +571,7 @@ const UI = {
     }
     // elevator UI
     const inE = P.inElev >= 0;
-    if (this.last.inE !== inE) { this.last.inE = inE; this.el['elevator-ui'].hidden = !inE; }
+    if (this.last.inE !== inE) { this.last.inE = inE; this.el['elevator-ui'].hidden = !inE; document.getElementById('game').classList.toggle('riding', inE); }
     if (inE) {
       const c = Elevators.cars[P.inElev], max = Math.max(1, World.plots[P.inElev].maxDug + 1);
       this.set('ev-depth', fmtNum(Math.max(0, Math.round(c.y) + 1)));
@@ -610,7 +614,7 @@ const UI = {
       else if (m.state === 'carried' || m.state === 'raising') { st = 'Carried · press E at a plot'; cls = 'warm'; }
       else if (m.state === 'away') st = 'Carried by a friend';
       else st = 'In storage at the Workshop';
-      const rate = m.state === 'working' && m.rate > 0 ? `<b>+${moneyShort(m.rate)}/s</b>` : '';
+      const rate = m.state === 'working' && m.rate > 0 ? `<b>+${moneyShort(m.rate * sellMult())}/s</b>` : '';
       return `<div class="m-row ${cls}"><i></i><div><div class="m-name">${M.name.replace('Auto-Miner ', '')}</div><div class="m-st">${st}</div></div>${rate}</div>`;
     }).join('');
     if (this.last.mach !== html) { this.last.mach = html; this.el['mach-list'].innerHTML = html; }

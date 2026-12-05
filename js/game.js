@@ -426,7 +426,7 @@ const Game = {
       }
       Sfx.brk(m, byPlayer ? 1 : 0.45);
       const size = byPlayer ? 18 + Math.min(m.rarity * 4, 18) + (m.kind === 'ore' ? 4 : 0) : 13 + m.rarity * 2;
-      FX.text(cx, cy - 12, '+' + money(res.value), m.kind === 'ore' && m.rarity >= 2 ? '#7dffb0' : '#3dff7a', size, byPlayer ? 1.2 : 0.9);
+      FX.text(cx, cy - 12, '+' + money(res.value * sellMult()), m.kind === 'ore' && m.rarity >= 2 ? '#7dffb0' : '#3dff7a', size, byPlayer ? 1.2 : 0.9);
       if (byPlayer) {
         Touch.buzz(m.kind === 'ore' ? 18 : 8);
         FX.item(cx, cy, m.index, () => ({ x: Player.x, y: Player.y - 34 }), () => Sfx.pop(), 0.05, -90);

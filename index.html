@@ -248,6 +248,50 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 #cr-val { font-style: normal; color: #d9a8ff; font-weight: 900; }
 #cr-val:not(:empty)::before { content: '\25C6 '; color: #c06bff; }
 .hb { position: relative; }
+
+/* side docks: every menu in reach, split by what it's about (your gear on the left, your claim on the right) */
+.dock { position: absolute; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+#dock-l { left: calc(env(safe-area-inset-left, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 176px); }
+#dock-r { right: calc(env(safe-area-inset-right, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 132px); }
+.db { position: relative; width: 76px; padding: 8px 4px 7px; display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 14px; border: 1px solid var(--steel-line);
+  background: linear-gradient(180deg, rgba(42,52,69,.95), rgba(19,25,34,.95)); color: var(--text); font: 900 11px/1 var(--font-ui); letter-spacing: .03em; cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08); transition: transform .15s, border-color .15s, box-shadow .15s, background .15s; }
+.db svg { width: 24px; height: 24px; padding: 8px; box-sizing: content-box; border-radius: 12px; color: #fff; stroke-width: 2.3;
+  background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--dc) 70%, #fff), var(--dc) 58%, color-mix(in srgb, var(--dc) 55%, #000));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--dc) 40%, transparent), inset 0 -3px 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.35); transition: transform .2s; }
+.db::before { content: ''; position: absolute; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--dc); box-shadow: 0 0 8px var(--dc); opacity: .85; }
+#dock-l .db::before { left: -2px; }
+#dock-r .db::before { right: -2px; }
+.db kbd { position: absolute; top: 5px; right: 5px; font-size: 9px; height: 1.5em; min-width: 1.5em; box-shadow: none; opacity: .7; }
+.db .badge { top: -7px; right: auto; left: -7px; }
+.db:hover { border-color: var(--dc); background: linear-gradient(180deg, color-mix(in srgb, var(--dc) 18%, #2a3445), rgba(19,25,34,.96)); box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 20px color-mix(in srgb, var(--dc) 35%, transparent); }
+#dock-l .db:hover { transform: translateX(4px); }
+#dock-r .db:hover { transform: translateX(-4px); }
+.db:hover svg { transform: scale(1.08) rotate(-4deg); }
+.db:active { transform: scale(.94) !important; }
+.db.on { border-color: var(--dc); box-shadow: 0 0 0 1px var(--dc), 0 0 22px color-mix(in srgb, var(--dc) 45%, transparent); }
+.riding #dock-r { display: none; }
+#hud-machines { max-height: max(110px, calc(100vh - 590px)); }
+@media (max-height: 780px) {
+  .dock { gap: 6px; }
+  .db { width: 66px; padding: 6px 3px 6px; gap: 4px; }
+  .db svg { width: 20px; height: 20px; padding: 6px; border-radius: 10px; }
+  #hud-machines { max-height: max(100px, calc(100vh - 520px)); }
+}
+@media (max-height: 640px) {
+  .db span { display: none; }
+  .db kbd { display: none; }
+}
+@media (max-width: 900px) { #hud-tool { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); } }
+/* phones: two small columns tucked between the corner plates and the thumb controls */
+.touch .dock { display: grid; grid-template-columns: repeat(2, 42px); gap: 5px; }
+.touch #dock-l { top: calc(env(safe-area-inset-top, 0px) + 139px); left: calc(env(safe-area-inset-left, 0px) + 10px); }
+.touch #dock-r { top: calc(env(safe-area-inset-top, 0px) + 100px); right: calc(env(safe-area-inset-right, 0px) + 10px); }
+.touch .db { width: 42px; padding: 5px 0; border-radius: 11px; }
+.touch .db span, .touch .db kbd { display: none; }
+.touch .db svg { width: 18px; height: 18px; padding: 6px; }
+.touch .db:hover { transform: none; }
+.touch .db::before { display: none; }
 .badge { position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff4d5e; color: #fff; font: 900 11px/18px var(--font-ui); font-style: normal; box-shadow: 0 0 10px rgba(255,77,94,.7); animation: badgePop 1s ease-in-out infinite; }
 @keyframes badgePop { 50% { transform: scale(1.15); } }
 .tag.lock { background: rgba(255,210,63,.12); color: #ffd23f; }
@@ -355,13 +399,6 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 #t-save .ts-where { font-weight: 700; font-size: 12.5px; color: #b9c4d3; }
 .t-keys { margin-top: 26px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; font: 800 13px var(--font-ui); color: #d6dde8; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
 
-@media (max-width: 1500px) {
-  .hb { width: 52px; font-size: 10px; }
-}
-@media (max-width: 1320px) {
-  #hud-tool, #hud-machines { bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); }
-  #hud-machines { max-height: 30vh; }
-}
 @media (max-width: 900px) {
   #hud-map { display: none; }
   #hud-machines { display: none; }
@@ -394,7 +431,7 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 .touch #hud-tool, .touch #hud-machines, .touch #hud-map { display: none; }
 .touch .hb kbd, .touch .ev-btns kbd, .touch #prompt kbd { display: none; }
 .touch .hb:hover { transform: none; box-shadow: none; }
-.touch .hb { width: clamp(30px, calc((100vw - 330px) / 12.6), 50px); font-size: 0; gap: 0; padding: 9px 0; }
+.touch .hb { width: 44px; font-size: 0; gap: 0; padding: 9px 0; }
 .touch .hb svg { width: 21px; height: 21px; }
 .touch #hud-bar { gap: 3px; padding: 5px; }
 .touch #prompt { pointer-events: auto; cursor: pointer; padding: 11px 20px; bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); font-size: 15px; width: max-content; max-width: calc(100vw - 340px); white-space: normal; text-align: center; }
@@ -435,7 +472,7 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 /* phone held upright: menu row moves to the top, controls stay at the bottom */
 @media (orientation: portrait) {
   .touch #hud-bar { top: calc(env(safe-area-inset-top, 0px) + 102px); bottom: auto; }
-  .touch .hb { width: clamp(28px, calc((100vw - 44px) / 11.4), 48px); }
+  .touch .hb { width: 44px; }
   .touch #prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 168px); max-width: calc(100vw - 32px); }
   .touch #elevator-ui { bottom: calc(env(safe-area-inset-bottom, 0px) + 168px); max-width: calc(100vw - 24px); }
   .touch #toasts { top: calc(env(safe-area-inset-top, 0px) + 160px); }
@@ -491,18 +528,24 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
       </div>
     </div>
 
+    <nav id="dock-l" class="dock" aria-label="Your gear">
+      <button class="db" data-act="open" data-arg="inventory" data-icon="book" style="--dc:#2fd1b5"><span>Index</span><kbd>I</kbd></button>
+      <button class="db" data-act="open" data-arg="equipment" data-icon="pick" style="--dc:#ffb43a"><span>Tools</span><kbd>Q</kbd></button>
+      <button class="db" data-act="open" data-arg="shop" data-icon="shop" style="--dc:#ff7a3d"><span>Shop</span><kbd>B</kbd></button>
+      <button class="db" data-act="open" data-arg="upgrades" data-icon="up" style="--dc:#3dc7ff"><span>Upgrades</span><kbd>U</kbd></button>
+    </nav>
+
+    <nav id="dock-r" class="dock" aria-label="Your claim">
+      <button class="db" data-act="open" data-arg="plots" data-icon="map" style="--dc:#46d16a"><span>Plots</span><kbd>P</kbd></button>
+      <button class="db" data-act="open" data-arg="workshop" data-icon="gear" style="--dc:#5b8cff"><span>Machines</span><kbd>N</kbd></button>
+      <button class="db" data-act="open" data-arg="contracts" data-icon="scroll" style="--dc:#f2c23a"><span>Contracts</span><kbd>C</kbd><i class="badge" id="ct-badge" hidden>0</i></button>
+      <button class="db" data-act="open" data-arg="rebirth" data-icon="gem" style="--dc:#b26bff"><span>Rebirth</span><kbd>G</kbd></button>
+      <button class="db" data-act="open" data-arg="online" data-icon="users" style="--dc:#ff5ca8"><span>Friends</span><kbd>O</kbd></button>
+    </nav>
+
     <div id="hud-bar" class="plate">
-      <button class="hb" data-act="open" data-arg="inventory" data-icon="bag">Materials<kbd>I</kbd></button>
-      <button class="hb" data-act="open" data-arg="equipment" data-icon="pick">Tools<kbd>Q</kbd></button>
-      <button class="hb" data-act="open" data-arg="shop" data-icon="shop">Shop<kbd>B</kbd></button>
-      <button class="hb" data-act="open" data-arg="upgrades" data-icon="up">Upgrades<kbd>U</kbd></button>
-      <button class="hb" data-act="open" data-arg="plots" data-icon="map">Plots<kbd>P</kbd></button>
-      <button class="hb" data-act="open" data-arg="workshop" data-icon="gear">Machines<kbd>N</kbd></button>
-      <button class="hb" data-act="open" data-arg="contracts" data-icon="scroll">Contracts<kbd>C</kbd><i class="badge" id="ct-badge" hidden>0</i></button>
-      <button class="hb" data-act="open" data-arg="rebirth" data-icon="gem">Rebirth<kbd>G</kbd></button>
       <button class="hb" id="btn-sound" data-act="mute" data-icon="sound">Sound<kbd>M</kbd></button>
       <button class="hb" data-act="open" data-arg="help" data-icon="help">Help<kbd>H</kbd></button>
-      <button class="hb" data-act="open" data-arg="online" data-icon="users">Friends<kbd>O</kbd></button>
       <button class="hb" data-act="open" data-arg="settings" data-icon="save">Save<kbd>Esc</kbd></button>
     </div>
 
@@ -567,23 +610,23 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
         <button class="btn ghost" id="btn-new" data-act="newgame" hidden>Start over from 0$</button>
       </div>
       <div id="t-save"><div class="ts-line">&nbsp;</div><div class="ts-where">&nbsp;</div></div>
-      <div class="t-keys"><span><kbd>A</kbd><kbd>D</kbd> walk</span><span><kbd>Space</kbd> jump</span><span>Hold <kbd>Mouse</kbd> to dig</span><span><kbd>E</kbd> interact</span><span><kbd>I</kbd> materials</span></div>
+      <div class="t-keys"><span><kbd>A</kbd><kbd>D</kbd> walk</span><span><kbd>Space</kbd> jump</span><span>Hold <kbd>Mouse</kbd> to dig</span><span><kbd>E</kbd> interact</span><span><kbd>I</kbd> index</span></div>
     </div>
   </div>
 </div>
 
 <div id="rotate" role="alert"><div class="phone"></div><b>Turn your phone sideways</b><p>Deep Claim plays in landscape so you can see more of the mine. Rotate your phone to keep digging.</p></div>
-<script src="js/util.js?v=6"></script>
-<script src="js/data.js?v=6"></script>
-<script src="js/world.js?v=6"></script>
-<script src="js/audio.js?v=6"></script>
-<script src="js/sprites.js?v=6"></script>
-<script src="js/particles.js?v=6"></script>
-<script src="js/entities.js?v=6"></script>
-<script src="js/render.js?v=6"></script>
-<script src="js/ui.js?v=6"></script>
-<script src="js/touch.js?v=6"></script>
-<script src="js/peerlink.js?v=6"></script>
-<script src="js/net.js?v=6"></script>
-<script src="js/progress.js?v=6"></script>
-<script src="js/game.js?v=6"></script>
+<script src="js/util.js?v=7"></script>
+<script src="js/data.js?v=7"></script>
+<script src="js/world.js?v=7"></script>
+<script src="js/audio.js?v=7"></script>
+<script src="js/sprites.js?v=7"></script>
+<script src="js/particles.js?v=7"></script>
+<script src="js/entities.js?v=7"></script>
+<script src="js/render.js?v=7"></script>
+<script src="js/ui.js?v=7"></script>
+<script src="js/touch.js?v=7"></script>
+<script src="js/peerlink.js?v=7"></script>
+<script src="js/net.js?v=7"></script>
+<script src="js/progress.js?v=7"></script>
+<script src="js/game.js?v=7"></script>
