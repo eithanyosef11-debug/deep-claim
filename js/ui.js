@@ -291,7 +291,7 @@ const UI = {
         <div><h3>Menus</h3><p>The buttons on the left and right open your index, tools, shop, upgrades, plots, machines, contracts, rebirth and friends. Sound, this guide and your save sit at the bottom.</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
         <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
-        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth starts you over with a permanent +10% sell price.</p></div>
+        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth starts you over and doubles your sell price, forever.</p></div>
       </div>`,
     };
     return {
@@ -304,7 +304,7 @@ const UI = {
         <div><h3>Menus</h3><p><kbd>I</kbd> index · <kbd>Q</kbd> equipment · <kbd>B</kbd> shop · <kbd>U</kbd> upgrades · <kbd>N</kbd> machines · <kbd>P</kbd> plots · <kbd>C</kbd> contracts · <kbd>G</kbd> rebirth · <kbd>L</kbd> level · <kbd>1</kbd>-<kbd>9</kbd> quick equip · <kbd>M</kbd> mute</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
         <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
-        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth starts you over with a permanent +10% sell price.</p></div>
+        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth starts you over and doubles your sell price, forever.</p></div>
       </div>`,
     };
   },
@@ -428,12 +428,12 @@ const UI = {
     const go = st.ok
       ? (opts.confirmRebirth
         ? `<p class="rb-warn">Your money, tools, upgrades, plots, Auto-Miners and level start over. You keep your sell-price boost and your stats. Sure?</p><div class="gate-buy"><button class="btn danger big" data-act="rebirthYes">Yes, rebirth</button><button class="btn ghost" data-act="open" data-arg="rebirth">Not yet</button></div>`
-        : `<div class="gate-buy"><button class="btn buy big cr" data-act="rebirth">Rebirth: sell price x${after.toFixed(1)}</button></div>`)
+        : `<div class="gate-buy"><button class="btn buy big cr" data-act="rebirth">Rebirth: sell price x${rebirthText(after)}</button></div>`)
       : `<p class="note" style="text-align:center">${ICON.lock} ${escapeHtml(st.why)}</p>`;
     return {
       kicker: G.rebirths ? `REBIRTHS: ${G.rebirths}` : 'START OVER, STRONGER', title: 'Rebirth',
-      html: `<div class="rb-top"><div><small>Your sell price boost</small><b class="cr-big">${ICON.gem} x${now.toFixed(1)}</b></div><div><small>After this rebirth</small><b class="cr-big soft">x${after.toFixed(1)}</b><small>Needs level ${REBIRTH_LEVEL} and ${money(st.need)} earned this run (now ${money(G.runEarned)})</small></div></div>
-        <p class="note">Sell your whole claim and start again from 0$. Every rebirth makes everything you sell worth 10% more, forever. Each rebirth needs 3 times more money earned in the run than the one before.</p>
+      html: `<div class="rb-top"><div><small>Your sell price boost</small><b class="cr-big">${ICON.gem} x${rebirthText(now)}</b></div><div><small>After this rebirth</small><b class="cr-big soft">x${rebirthText(after)}</b><small>Needs level ${REBIRTH_LEVEL} and ${money(st.need)} earned this run (now ${money(G.runEarned)})</small></div></div>
+        <p class="note">Sell your whole claim and start again from 0$. Every rebirth doubles what everything you sell is worth, forever (x2, x4, x8...). Each rebirth needs 3 times more money earned in the run than the one before.</p>
         ${go}`,
     };
   },
@@ -530,7 +530,7 @@ const UI = {
     this.set('lvl-val', `LV ${G.level}`);
     const xpw = `${G.level >= MAX_LEVEL ? 100 : clamp((G.xp / xpNeed(G.level)) * 100, 0, 100).toFixed(1)}%`;
     if (this.last.xpw !== xpw) { this.last.xpw = xpw; this.el['xp-fill'].style.width = xpw; }
-    this.set('cr-val', G.rebirths > 0 ? `x${rebirthMult().toFixed(1)}` : '');
+    this.set('cr-val', G.rebirths > 0 ? `x${rebirthText(rebirthMult())}` : '');
     const rd = Progress.ready();
     if (this.last.rd !== rd) { this.last.rd = rd; this.el['ct-badge'].hidden = !rd; this.el['ct-badge'].textContent = rd; this.el['ct-badge'].parentNode.classList.toggle('alert', rd > 0); }
     // depth

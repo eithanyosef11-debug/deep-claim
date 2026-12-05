@@ -19,9 +19,10 @@ const upgradeCapLevel = (k, lvl) => { for (let L = gateLevel() + 1; L <= MAX_LEV
 
 /* ---------- Rebirth: start over for a small permanent boost ---------- */
 const REBIRTH_LEVEL = 25;
-const REBIRTH_BOOST = 0.1; // +10% selling price per rebirth, kept forever
+const REBIRTH_BOOST = 2; // every rebirth doubles the selling price, kept forever (x2, x4, x8...)
 const rebirthNeed = (n) => 1e9 * Math.pow(3, n); // money to earn in one run before the next rebirth
-const rebirthMult = (n = typeof G !== 'undefined' ? G.rebirths | 0 : 0) => 1 + REBIRTH_BOOST * n;
+const rebirthMult = (n = typeof G !== 'undefined' ? G.rebirths | 0 : 0) => Math.pow(REBIRTH_BOOST, n);
+const rebirthText = (v) => (v >= 1e4 ? fmtNum(v) : String(Math.round(v)));
 const sellMult = () => (1 + 0.1 * G.up.market) * rebirthMult();
 
 /* ---------- the 5-minute bonus ---------- */
@@ -305,7 +306,7 @@ const Progress = {
     G.nav = { x: (World.hole0(0) + 2.5) * TILE, y: -40, label: 'Plot 1' };
     UI.discMat = MAT.voidshard; UI.discT = 4;
     UI.el['disc-kicker'].textContent = `REBIRTH #${G.rebirths}`;
-    UI.showBanner({ name: `Sell price x${rebirthMult().toFixed(1)}`, c1: '#c06bff', rarity: 0 }, 'A permanent boost for every run', 'A fresh claim', '#c06bff');
+    UI.showBanner({ name: `Sell price x${rebirthText(rebirthMult())}`, c1: '#c06bff', rarity: 0 }, 'A permanent boost for every run', 'A fresh claim', '#c06bff');
     R.addFlash('#c06bff', 0.5); R.addShake(0.6);
     FX.uiBurst(R.W / 2, R.H * 0.3, 120, ['#c06bff', '#6ffcff', '#ffffff', '#ffd23f'], 1.4);
     Sfx.discover(7); Touch.buzz([40, 60, 40, 60, 120]);

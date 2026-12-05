@@ -153,7 +153,7 @@ const NPC_TIPS = [
   'Strength Training makes any tool hit harder.',
   'Every block you dig gives XP. Levels unlock new tools, plots and machines.',
   'Mabel, Bruno, Dex and Prof. Ida all have contracts for you. Press C!',
-  'Every rebirth makes everything you sell worth 10% more, forever.',
+  'Every rebirth doubles what everything you sell is worth, forever.',
   'Your backpack has no limit, but cash only comes from the Selling Stand.',
   "Prospector's Luck makes ore veins more common everywhere.",
   'Harder rock takes more swings. A better tool fixes that.',
