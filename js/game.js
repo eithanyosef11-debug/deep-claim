@@ -474,8 +474,8 @@ const Game = {
     const payout = Math.floor(total * sellMult());
     G.inv = {};
     G.money += payout; G.totalEarned += payout; G.runEarned += payout; G.stats.sold++;
-    Progress.onSell(payout);
-    if (Net.teamGuest()) Net.teamTx('sell', '', payout); // sells the team's backpack into the team's money
+    if (Net.teamGuest()) Net.teamTx('sell', '', payout); // the host counts it for the team's contracts
+    else Progress.onSell(payout); // sells the team's backpack into the team's money
     const record = payout > G.bestSale && G.stats.sold > 1;
     if (payout > G.bestSale) G.bestSale = payout;
     const B = BUILDINGS.sell, stand = { x: (B.x + B.w / 2) * TILE, y: -100 };
@@ -702,12 +702,23 @@ const Game = {
     if (kind === 'bag') {
       Net.parseInv(String(arg), G.inv);
       return; // quiet, it happens all the time
+    } else if (kind === 'prog') {
+      Progress.teamProg(arg, amt); // a friend's digging: team XP and contract progress
+      return;
+    } else if (kind === 'claim') {
+      Progress.claim(arg | 0, null, who);
+      return;
+    } else if (kind === 'skip') {
+      Progress.skip(arg | 0, who);
+      if (UI.panel) UI.renderPanel(true);
+      return;
     } else if (kind === 'sell') {
       let total = 0; for (const k in G.inv) total += G.inv[k].v;
       if (!(total > 0)) return;
       const payout = Math.floor(total * sellMult());
       G.inv = {}; G.money += payout; G.totalEarned += payout; G.runEarned += payout; G.stats.sold++;
       if (payout > G.bestSale) G.bestSale = payout;
+      Progress.onSell(payout);
       Sfx.coin(3);
       UI.toast(`${who} sold the team's backpack for ${money(payout)}!`, 'good');
     } else if (kind === 'earn') {

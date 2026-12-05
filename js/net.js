@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 8;
+const GAME_VER = 9;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -24,7 +24,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0,
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} },
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -180,6 +180,7 @@ const Net = {
     G.plotsOwned = clamp(hp.ow | 0, 1, PLOT_COUNT);
     // the team plays on the host's money, tools and upgrades
     this.tm = hp.tm && typeof hp.tm === 'object' ? hp.tm : null; this.txs = []; this.txId = 0;
+    this.prog = { xp: 0, dig: 0, ore: {} }; this.seenDone = null;
     this.teamApply(true);
     UI.moneyDisp = G.money;
     Player.x = -3 * TILE; Player.y = 0; Player.vx = 0; Player.vy = 0; Player.dmg.clear();
@@ -187,9 +188,9 @@ const Net = {
   },
   /* the save to write while you are a guest in someone else's mine */
   stashedSave() {
-    // money, tools and upgrades belong to the team while you visit: your own stay exactly as you left them
+    // money, tools, upgrades, level and contracts belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
-    for (const k of ['discovered', 'stats', 'settings', 'time', ...PERSONAL_KEYS]) s[k] = JSON.parse(JSON.stringify(G[k]));
+    for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
     // the backpack was the team's too: yours comes back as you left it
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();
@@ -198,7 +199,7 @@ const Net = {
   leaveShared() {
     const d = this.stashedSave();
     this.stash = null;
-    this.tm = null; this.txs = []; this.teamMo = []; this.teamMl = []; this.bag = {};
+    this.tm = null; this.txs = []; this.teamMo = []; this.teamMl = []; this.bag = {}; this.prog = { xp: 0, dig: 0, ore: {} }; this.seenDone = null;
     Save.apply(d);
     G.started = true;
     Sfx.setMuted(G.settings.mute);
@@ -223,7 +224,22 @@ const Net = {
     const e = this.bag[id] || (this.bag[id] = { n: 0, v: 0 });
     e.n++; e.v += value;
   },
+  /* a guest's digging for the team's level and contracts (sent in small batches, with the backpack) */
+  teamProg(xp, dig, m) {
+    const g = this.prog;
+    g.xp += xp; g.dig += dig;
+    if (m && m.kind === 'ore') g.ore[m.index] = (g.ore[m.index] | 0) + 1;
+  },
+  progText(g) { return `${g.dig | 0}|${Object.entries(g.ore).slice(0, 40).map(([i, n]) => `${i}.${n}`).join(',')}`; },
+  flushProg() {
+    const g = this.prog, xp = Math.floor(g.xp);
+    if (!(xp > 0) && !g.dig && !Object.keys(g.ore).length) return;
+    this.txs.push([++this.txId, 'prog', this.progText(g), xp, -1]);
+    this.prog = { xp: g.xp - xp, dig: 0, ore: {} };
+    this.sendT = 0;
+  },
   flushBag() {
+    this.flushProg();
     if (!Object.keys(this.bag).length) return;
     const txt = this.invText(this.bag);
     this.bag = {};
@@ -271,7 +287,30 @@ const Net = {
     for (const k in G.up) up[k] = clamp(num(tm.up && tm.up[k]) | 0, 0, UPGRADES[k].max);
     const mo = Array.isArray(tm.mo) ? tm.mo.map((v) => num(v) | 0) : [];
     let inv = this.parseInv(tm.iv);
+    // the team's level and contracts (the host's), plus this guest's digging still on the way
+    const pr = tm.pr && typeof tm.pr === 'object' ? tm.pr : null;
+    let ct = null, daily = null, xpPend = 0;
+    if (pr) {
+      ct = (Array.isArray(pr.ct) ? pr.ct : []).map(cleanContract).filter(Boolean).slice(0, 4);
+      daily = pr.dl && typeof pr.dl.day === 'string' ? { day: pr.dl.day, c: cleanContract(pr.dl.c) } : null;
+    }
+    const allC = () => (daily && daily.c ? ct.concat([daily.c]) : ct);
+    const addProg = (txt, xp) => {
+      xpPend += xp;
+      if (!ct) return;
+      const [d, ores] = String(txt).split('|'), got = {};
+      (ores || '').split(',').forEach((q) => { const a = q.split('.'), m = MATERIALS[a[0] | 0]; if (m && +a[1] > 0) got[m.id] = (got[m.id] || 0) + (+a[1] | 0); });
+      for (const c of allC()) if (!c.done) { if (c.kind === 'dig') c.have += +d | 0; else if (c.kind === 'ore' && got[c.mat]) c.have += got[c.mat]; }
+    };
     for (const [, kind, arg, amt] of this.txs) {
+      if (kind === 'prog') { addProg(arg, amt); continue; }
+      if (kind === 'skip') continue;
+      if (kind === 'claim') {
+        if (!ct) continue;
+        const c = allC().find((q) => q.id === arg);
+        if (c) { cash += c.cash; if (daily && daily.c === c) daily.c = null; else ct = ct.filter((q) => q !== c); }
+        continue;
+      }
       if (kind === 'earn') { cash += amt; continue; }
       if (kind === 'bag') { this.parseInv(arg, inv); continue; }
       if (kind === 'sell') { inv = {}; cash += amt; continue; }
@@ -299,6 +338,27 @@ const Net = {
       UI.toast('A friend got to that Auto-Miner first.', 'warn');
     }
     World.setLuck(G.up.luck);
+    if (pr) {
+      addProg(this.progText(this.prog), this.prog.xp);
+      const lv = clamp(num(pr.lv, 1) | 0, 1, MAX_LEVEL);
+      if (!first) for (let L = G.level + 1; L <= lv; L++) Progress.ups.push(L); // the team levelled up: everyone gets the banner
+      G.level = lv;
+      G.xp = lv >= MAX_LEVEL ? 0 : Math.min(Math.max(0, num(pr.xp)) + xpPend * (1 + 0.1 * (G.up.xp | 0)), xpNeed(lv) - 1);
+      G.cDone = Math.max(0, num(pr.cd) | 0);
+      G.skipT = G.stats.playTime - (120 - clamp(num(pr.sw), 0, 120));
+      // a contract the team just finished: tell this player too
+      const done = new Set(allC().filter((c) => c.done).map((c) => c.id));
+      if (this.seenDone && !first) {
+        for (const c of allC()) if (c.done && !this.seenDone.has(c.id)) {
+          UI.toast(`Contract done: ${Progress.title(c)}! Claim it in Contracts (C).`, 'good');
+          Sfx.discover(1);
+        }
+      }
+      this.seenDone = done;
+      const changed = JSON.stringify([G.contracts, G.daily]) !== JSON.stringify([ct, daily]);
+      G.contracts = ct; G.daily = daily;
+      if (changed && UI.panel === 'contracts') UI.renderPanel(true);
+    }
   },
   /* a team Auto-Miner in a guest's arms (the real one stays with the host) */
   teamProxy(e) {
@@ -318,7 +378,9 @@ const Net = {
     for (const peer in this.txSeen) if (this.remotes.has(peer)) ak['p_' + peer] = this.txSeen[peer];
     const ab = {};
     for (const m of G.machines) if (m.state === 'away' && m.by) ab[m.id] = 'p_' + m.by;
-    return { m: Math.floor(G.money), lv: G.level, up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, ab, iv: this.invText(G.inv), ml: this.machList() };
+    // level, XP and contracts are the team's too: sw = seconds until the next contract swap
+    const pr = { lv: G.level, xp: Math.floor(G.xp), ct: G.contracts, dl: G.daily, cd: G.cDone, sw: Math.max(0, Math.ceil(120 - (G.stats.playTime - G.skipT))) };
+    return { m: Math.floor(G.money), lv: G.level, up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, ab, iv: this.invText(G.inv), ml: this.machList(), pr };
   },
 
   /* ---------------- room peers ---------------- */

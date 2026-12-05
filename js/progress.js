@@ -48,11 +48,20 @@ function niceNum(v) {
   return Math.max(1, Math.round(v / p) * p);
 }
 
+/* a contract from a save or from the host of a shared mine: checked and cleaned, or null */
+function cleanContract(c) {
+  const num = (v, def = 0) => (typeof v === 'number' && isFinite(v) ? v : def);
+  if (!(c && typeof c === 'object' && CONTRACT_KINDS.includes(c.kind) && CONTRACT_NPC[c.npc] && num(c.n) > 0
+    && (c.kind !== 'ore' || MAT[c.mat]) && (c.kind !== 'deep' || (Number.isInteger(c.plot) && c.plot >= 0 && c.plot < PLOT_COUNT)))) return null;
+  return { id: num(c.id) | 0, kind: c.kind, npc: c.npc, mat: c.mat, plot: c.plot, n: num(c.n), have: num(c.have), done: !!c.done, daily: !!c.daily, cash: Math.max(0, num(c.cash)), xp: Math.max(0, num(c.xp)) };
+}
+
 const Progress = {
   t: 0, ups: [], gotXp: 0,
 
   /* ---------------- XP & levels ---------------- */
   gainXp(n) {
+    if (Net.teamGuest()) { if (n > 0) Net.teamProg(n, 0, null); return; } // shared mine: XP goes to the team's level
     if (!(n > 0) || G.level >= MAX_LEVEL) return;
     G.xp += n * (1 + 0.1 * (G.up.xp | 0));
     while (G.level < MAX_LEVEL && G.xp >= xpNeed(G.level)) { G.xp -= xpNeed(G.level); G.level++; this.ups.push(G.level); }
@@ -91,12 +100,26 @@ const Progress = {
 
   /* ---------------- hooks from the game ---------------- */
   onBlock(m, p, r, src) {
+    // shared mine: every block a friend digs counts for the team's contracts and level
+    if (Net.teamGuest()) { Net.teamProg(this.blockXp(m, p, src), src === 'player' ? 1 : 0, m); return; }
     this.gainXp(this.blockXp(m, p, src));
     for (const c of this.all()) {
       if (c.done) continue;
       if (c.kind === 'dig' && src === 'player') c.have++;
       else if (c.kind === 'ore' && c.mat === m.id) c.have++;
       else if (c.kind === 'mach' && src === 'machine') c.have++;
+    }
+  },
+  /* host of a shared mine: a friend's digging, sent in batches as "dig|matIndex.count,..." */
+  teamProg(txt, xp) {
+    if (xp > 0) this.gainXp(Math.min(xp, 1e9));
+    const [d, ores] = String(txt).split('|');
+    const dig = clamp(+d | 0, 0, 5000), got = {};
+    (ores || '').split(',').slice(0, 40).forEach((q) => { const a = q.split('.'), m = MATERIALS[a[0] | 0]; if (m && +a[1] > 0) got[m.id] = (got[m.id] || 0) + clamp(+a[1] | 0, 0, 5000); });
+    for (const c of this.all()) {
+      if (c.done) continue;
+      if (c.kind === 'dig') c.have += dig;
+      else if (c.kind === 'ore' && got[c.mat]) c.have += got[c.mat];
     }
   },
   onSell(payout) {
@@ -110,7 +133,7 @@ const Progress = {
     if (this.t > 0 || !G.started) return;
     this.t = 0.5;
     if (this.ups.length && !hidden) this.showLevelUp();
-    this.refreshContracts();
+    if (!Net.teamGuest()) this.refreshContracts(); // a guest sees the host's contracts
     if (!hidden) this.checkBonus();
   },
 
@@ -189,31 +212,43 @@ const Progress = {
       }
     }
   },
-  claim(id, btn) {
+  /* who: a friend's name when the host claims for a guest of the shared mine */
+  claim(id, btn, who) {
     const c = this.all().find((q) => q.id === id);
     if (!c || !c.done) return;
-    if (G.daily && G.daily.c === c) G.daily.c = null;
-    else G.contracts = G.contracts.filter((q) => q !== c);
-    G.cDone++;
-    if (c.cash > 0) {
-      if (Net.teamGuest()) Net.teamTx('earn', '', c.cash); // shared mine: the pay goes into the team's money
-      else { G.money += c.cash; G.totalEarned += c.cash; G.runEarned += c.cash; }
+    const guest = Net.teamGuest();
+    if (guest) Net.teamTx('claim', id, 0); // shared mine: the host pays the team and gives the team the XP
+    else {
+      if (G.daily && G.daily.c === c) G.daily.c = null;
+      else G.contracts = G.contracts.filter((q) => q !== c);
+      G.cDone++;
+      if (c.cash > 0) { G.money += c.cash; G.totalEarned += c.cash; G.runEarned += c.cash; }
+      this.gainXp(c.xp);
     }
-    this.gainXp(c.xp);
+    if (who) {
+      UI.toast(`${who} claimed a contract: ${money(c.cash)} and ${fmtNum(c.xp)} XP for the team!`, 'good');
+      Sfx.coin(3);
+      this.refreshContracts();
+      if (UI.panel) UI.renderPanel(true);
+      Save.save(true);
+      return;
+    }
     Game.celebrate(btn, ['#ffd23f', '#3dff7a', '#ffffff', '#b26bff']);
     FX.uiDollars(R.W / 2, R.H * 0.42, 24, 1);
     NPCs.say(c.npc, pick(['Pleasure doing business!', 'Here\'s your pay. Well earned!', 'Come back for more work!']));
-    UI.toast(`Reward: ${money(c.cash)} and ${fmtNum(c.xp)} XP!`, 'good');
-    this.refreshContracts();
+    UI.toast(`Reward: ${money(c.cash)} and ${fmtNum(c.xp)} XP${guest ? ' for the team' : ''}!`, 'good');
+    if (!guest) this.refreshContracts();
     UI.renderPanel(true);
     Save.save(true);
   },
-  skip(id) {
+  skip(id, who) {
     const i = G.contracts.findIndex((q) => q.id === id);
     if (i < 0) return;
     const wait = 120 - (G.stats.playTime - G.skipT);
-    if (wait > 0) { Sfx.deny(); UI.toast(`You can swap a contract again in ${Math.ceil(wait)} s.`, 'warn'); return; }
+    if (wait > 0) { if (!who) { Sfx.deny(); UI.toast(`You can swap a contract again in ${Math.ceil(wait)} s.`, 'warn'); } return; }
     G.skipT = G.stats.playTime;
+    if (Net.teamGuest()) { Net.teamTx('skip', id, 0); UI.renderPanel(true); return; } // the host swaps it for the whole team
+    if (who) UI.toast(`${who} swapped a contract.`, 'info');
     G.contracts.splice(i, 1);
     G.contracts.splice(i, 0, this.make(false));
     UI.renderPanel(true);
@@ -295,11 +330,8 @@ const Progress = {
     G.rebirths = Math.max(0, num(d.rebirths) | 0);
     G.runEarned = Math.max(0, num(d.runEarned)); G.cDone = Math.max(0, num(d.cDone) | 0); G.cId = Math.max(0, num(d.cId) | 0);
     G.bonus = d.bonus ? 1 : 0; G.bonusFrom = num(d.bonusFrom); G.skipT = num(d.skipT, -999);
-    const okC = (c) => c && typeof c === 'object' && CONTRACT_KINDS.includes(c.kind) && CONTRACT_NPC[c.npc] && num(c.n) > 0
-      && (c.kind !== 'ore' || MAT[c.mat]) && (c.kind !== 'deep' || (Number.isInteger(c.plot) && c.plot >= 0 && c.plot < PLOT_COUNT));
-    const fix = (c) => ({ id: num(c.id) | 0, kind: c.kind, npc: c.npc, mat: c.mat, plot: c.plot, n: num(c.n), have: num(c.have), done: !!c.done, daily: !!c.daily, cash: Math.max(0, num(c.cash)), xp: Math.max(0, num(c.xp)) });
-    if (Array.isArray(d.contracts)) G.contracts = d.contracts.filter(okC).slice(0, 4).map(fix);
-    if (d.daily && typeof d.daily.day === 'string') G.daily = { day: d.daily.day, c: okC(d.daily.c) ? fix(d.daily.c) : null };
+    if (Array.isArray(d.contracts)) G.contracts = d.contracts.map(cleanContract).filter(Boolean).slice(0, 4);
+    if (d.daily && typeof d.daily.day === 'string') G.daily = { day: d.daily.day, c: cleanContract(d.daily.c) };
   },
   save() {
     return { level: G.level, xp: G.xp, rebirths: G.rebirths, runEarned: G.runEarned, contracts: G.contracts, daily: G.daily, cDone: G.cDone, cId: G.cId, bonus: G.bonus, bonusFrom: G.bonusFrom, skipT: G.skipT };
