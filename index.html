@@ -261,16 +261,16 @@ html:not(.touch) #hud-money { width: var(--dockw); min-width: 0; max-width: none
 @media (max-height: 780px) { :root { --dockw: 214px; } html:not(.touch) #money-val { font-size: 30px; } }
 @media (max-height: 620px) { :root { --dockw: 182px; } html:not(.touch) #money-val { font-size: 26px; } }
 /* menu buttons: one chunky 3x3 grid on the left, game-style (bright fill, thick outline, glossy top, 3D press) */
-#dock { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 170px); display: grid; grid-template-columns: repeat(3, 78px); gap: 12px 10px; z-index: 2; }
-.db { --ink: #10131a; position: relative; width: 78px; height: 78px; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+#dock { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 170px); display: grid; grid-template-columns: repeat(3, 70px); gap: 44px 22px; z-index: 2; }
+.db { --ink: #10131a; position: relative; width: 70px; height: 70px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   border-radius: 18px; border: 3px solid var(--ink); cursor: pointer; color: #fff;
   background: linear-gradient(180deg, color-mix(in srgb, var(--dc) 62%, #fff) 0%, var(--dc) 42%, color-mix(in srgb, var(--dc) 72%, #000) 100%);
   box-shadow: 0 5px 0 var(--ink), 0 9px 16px rgba(0,0,0,.45), inset 0 -6px 0 rgba(0,0,0,.2), inset 0 2px 0 rgba(255,255,255,.5);
   transition: transform .14s cubic-bezier(.3,1.7,.5,1), box-shadow .14s, filter .14s; }
 .db::after { content: ''; position: absolute; left: 7px; right: 7px; top: 4px; height: 36%; border-radius: 12px 12px 22px 22px; background: linear-gradient(180deg, rgba(255,255,255,.6), rgba(255,255,255,.05)); pointer-events: none; }
-.db svg { position: relative; z-index: 1; width: 34px; height: 34px; color: #fff; stroke-width: 2.7;
+.db svg { position: relative; z-index: 1; width: 38px; height: 38px; color: #fff; stroke-width: 2.7;
   filter: drop-shadow(0 2px 0 var(--ink)) drop-shadow(1.2px 0 0 var(--ink)) drop-shadow(-1.2px 0 0 var(--ink)) drop-shadow(0 -1.2px 0 var(--ink)); }
-.db span { position: relative; z-index: 1; font: 14px/1 var(--font-display); letter-spacing: .02em;
+.db span { position: absolute; z-index: 1; top: calc(100% + 9px); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; font: 14px/1 var(--font-display); letter-spacing: .02em;
   text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink), 1.5px 1.5px var(--ink), -1.5px 1.5px var(--ink), 1.5px -1.5px var(--ink), -1.5px -1.5px var(--ink), 0 3.5px 0 var(--ink); }
 .db kbd { position: absolute; z-index: 2; top: -8px; right: -8px; font-size: 10px; height: 1.7em; min-width: 1.7em; border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
 .db .badge { z-index: 3; top: -10px; right: auto; left: -10px; border: 2px solid var(--ink); }
@@ -282,14 +282,14 @@ html:not(.touch) #hud-money { width: var(--dockw); min-width: 0; max-width: none
 @keyframes dbBounce { 0%, 60%, 100% { transform: translateY(0) rotate(0); } 70% { transform: translateY(-7px) rotate(-5deg); } 80% { transform: translateY(0) rotate(4deg); } 90% { transform: translateY(-3px) rotate(-2deg); } }
 @media (prefers-reduced-motion: reduce) { .db.alert { animation: none; } }
 @media (max-height: 780px) {
-  #dock { grid-template-columns: repeat(3, 66px); gap: 10px 8px; top: calc(env(safe-area-inset-top, 0px) + 165px); }
-  .db { width: 66px; height: 66px; border-radius: 15px; }
-  .db svg { width: 28px; height: 28px; }
-  .db span { font-size: 12px; }
+  #dock { grid-template-columns: repeat(3, 58px); gap: 40px 20px; top: calc(env(safe-area-inset-top, 0px) + 165px); }
+  .db { width: 58px; height: 58px; border-radius: 15px; }
+  .db svg { width: 31px; height: 31px; }
+  .db span { font-size: 12.5px; top: calc(100% + 8px); }
 }
 @media (max-height: 620px) {
-  #dock { grid-template-columns: repeat(3, 54px); }
-  .db { width: 54px; height: 54px; padding: 0; }
+  #dock { grid-template-columns: repeat(3, 50px); gap: 14px 16px; }
+  .db { width: 50px; height: 50px; padding: 0; }
   .db span, .db kbd { display: none; }
 }
 @media (max-width: 900px) { #hud-tool { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); } }
@@ -645,17 +645,17 @@ html:not(.touch) #hud-money { width: var(--dockw); min-width: 0; max-width: none
 </div>
 
 <div id="rotate" role="alert"><div class="phone"></div><b>Turn your phone sideways</b><p>Deep Claim plays in landscape so you can see more of the mine. Rotate your phone to keep digging.</p></div>
-<script src="js/util.js?v=11"></script>
-<script src="js/data.js?v=11"></script>
-<script src="js/world.js?v=11"></script>
-<script src="js/audio.js?v=11"></script>
-<script src="js/sprites.js?v=11"></script>
-<script src="js/particles.js?v=11"></script>
-<script src="js/entities.js?v=11"></script>
-<script src="js/render.js?v=11"></script>
-<script src="js/ui.js?v=11"></script>
-<script src="js/touch.js?v=11"></script>
-<script src="js/peerlink.js?v=11"></script>
-<script src="js/net.js?v=11"></script>
-<script src="js/progress.js?v=11"></script>
-<script src="js/game.js?v=11"></script>
+<script src="js/util.js?v=12"></script>
+<script src="js/data.js?v=12"></script>
+<script src="js/world.js?v=12"></script>
+<script src="js/audio.js?v=12"></script>
+<script src="js/sprites.js?v=12"></script>
+<script src="js/particles.js?v=12"></script>
+<script src="js/entities.js?v=12"></script>
+<script src="js/render.js?v=12"></script>
+<script src="js/ui.js?v=12"></script>
+<script src="js/touch.js?v=12"></script>
+<script src="js/peerlink.js?v=12"></script>
+<script src="js/net.js?v=12"></script>
+<script src="js/progress.js?v=12"></script>
+<script src="js/game.js?v=12"></script>
