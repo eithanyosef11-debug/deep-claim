@@ -12,6 +12,8 @@ const Sfx = {
 
   init() {
     if (this.ctx) { this.resume(); return; }
+    // voices load in the background: ask early, and look again when they arrive
+    try { if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.addEventListener('voiceschanged', () => { this.heVoice = null; }); } } catch (e) { /* no speech */ }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -206,10 +208,10 @@ const Sfx = {
   boing() { if (!this.ok('boing', 0.12)) return; const t = this.now(); this.osc('triangle', 140, t, 0.35, 0.18, { to: 420 }); this.osc('sine', 70, t, 0.2, 0.2, { to: 40 }); },
   whistle() { if (!this.ok('whistle', 0.3)) return; const t = this.now(); this.osc('sine', 520, t + 0.05, 0.55, 0.07, { to: 1900 }); },
   /* the gangster talks: Hebrew text-to-speech when the browser has a Hebrew voice */
-  say(text) {
+  say(text, force = false) {
     const ss = window.speechSynthesis;
     if (this.muted || !ss || typeof SpeechSynthesisUtterance === 'undefined') return;
-    if (ss.speaking || ss.pending) return; // let the last line finish so it can be understood
+    if ((ss.speaking || ss.pending) && !force) return; // let the last line finish so it can be understood
     if (!this.heVoice) {
       const vs = ss.getVoices().filter((v) => /^(he|iw)/i.test(v.lang));
       this.heVoice = vs.find((v) => /online|natural/i.test(v.name)) || vs.find((v) => /asaf|avri/i.test(v.name)) || vs[0] || null;
@@ -221,6 +223,7 @@ const Sfx = {
       // the game goes quieter while he talks
       const duck = (on) => { if (this.out && !this.muted) this.out.gain.setTargetAtTime(on ? this.vol * 0.35 : this.vol, this.ctx.currentTime, 0.08); };
       u.onstart = () => duck(true); u.onend = u.onerror = () => duck(false);
+      if (force) ss.cancel();
       ss.speak(u);
     } catch (e) { /* no voice: the speech bubble still shows */ }
   },

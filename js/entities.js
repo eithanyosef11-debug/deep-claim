@@ -231,7 +231,13 @@ const Player = {
   /* the gangster has something to say about it */
   arsSay(ko) {
     if (!ko && this.bubble && this.bubble.t > 1.15) return; // let the last one be read
-    const text = ko ? pick(ARS_KO) : Math.random() < 0.5 ? 'נודר נדר!' : pick(ARS_HIT);
+    const roll = Math.random();
+    if (roll < 0.22) { // every now and then
+      this.bubble = { text: 'שתוקק ימלשיןןןן!', t: 2.1 };
+      Sfx.say('שתוק, יא מלשין!', true);
+      return;
+    }
+    const text = ko ? pick(ARS_KO) : roll < 0.6 ? 'נודר נדר!' : pick(ARS_HIT);
     this.bubble = { text, t: 1.9 };
     Sfx.say(text);
   },
