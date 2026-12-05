@@ -24,7 +24,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} },
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null,
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -159,6 +159,8 @@ const Net = {
     this.remotes.clear(); this.rows = []; this.sent = {}; this.breaks = []; this.me = null; this.txSeen = {};
     this.code = null; this.isHost = false; this.mode = null;
     if (wasShared) this.leaveShared();
+    // a host lifted to a friend's higher level: back to their own level
+    if (this.hostOwn) { G.level = this.hostOwn.level; G.xp = this.hostOwn.xp; this.hostOwn = null; }
     this.lobbyPresence();
     this.msg = reason || '';
     UI.toast(reason || 'You left the room. Back to solo play.', reason ? 'warn' : 'info');
@@ -193,8 +195,6 @@ const Net = {
     // money, tools, upgrades, level and contracts belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
     for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
-    // levels are shared both ways: if the team got higher than you, you keep the team's level
-    if (G.level > (s.level | 0) || (G.level === (s.level | 0) && G.xp > (s.xp || 0))) { s.level = G.level; s.xp = Math.floor(G.xp); }
     // the backpack was the team's too: yours comes back as you left it
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();

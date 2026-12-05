@@ -709,6 +709,7 @@ const Game = {
       // a friend joined: the team plays at the highest level of anyone in it
       const L = clamp(amt | 0, 1, MAX_LEVEL), xp = Math.max(0, +arg || 0);
       if (L > G.level) {
+        if (!Net.hostOwn) Net.hostOwn = { level: G.level, xp: G.xp }; // the host's own level comes back when the room ends
         for (let q = G.level + 1; q <= L; q++) Progress.ups.push(q);
         G.level = L; G.xp = L >= MAX_LEVEL ? 0 : Math.min(xp, xpNeed(L) - 1);
         UI.toast(`${who} is level ${L}: the whole team is now level ${L}!`, 'good');

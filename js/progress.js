@@ -334,7 +334,8 @@ const Progress = {
     if (d.daily && typeof d.daily.day === 'string') G.daily = { day: d.daily.day, c: cleanContract(d.daily.c) };
   },
   save() {
-    return { level: G.level, xp: G.xp, rebirths: G.rebirths, runEarned: G.runEarned, contracts: G.contracts, daily: G.daily, cDone: G.cDone, cId: G.cId, bonus: G.bonus, bonusFrom: G.bonusFrom, skipT: G.skipT };
+    const own = typeof Net !== 'undefined' && Net.hostOwn; // hosting at a friend's higher level: save your own
+    return { level: own ? own.level : G.level, xp: own ? own.xp : G.xp, rebirths: G.rebirths, runEarned: G.runEarned, contracts: G.contracts, daily: G.daily, cDone: G.cDone, cId: G.cId, bonus: G.bonus, bonusFrom: G.bonusFrom, skipT: G.skipT };
   },
 };
 /* the parts of a save that belong to the player, not the mine (kept while visiting a friend's shared mine) */
