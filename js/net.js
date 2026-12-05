@@ -13,7 +13,7 @@
 
 const NET_MAX = 5;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 12;
+const GAME_VER = 13;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a', '#c38bff'];
 
@@ -348,6 +348,7 @@ const Net = {
     for (const [, kind, arg, amt] of this.txs) {
       if (kind === 'prog') { addProg(arg, amt); continue; }
       if (kind === 'skip' || kind === 'mylv') continue;
+      if (kind === 'msell') { cash += amt; continue; }
       if (kind === 'claim') {
         if (!ct) continue;
         const c = allC().find((q) => q.id === arg);
@@ -372,7 +373,9 @@ const Net = {
     G.plotsOwned = ow;
     for (const id in this.bag) { const e = inv[id] || (inv[id] = { n: 0, v: 0 }); e.n += this.bag[id].n; e.v += this.bag[id].v; }
     G.inv = inv;
-    this.teamMl = this.parseMl(tm.ml);
+    // Auto-Miners this guest just sold: gone from the list right away
+    const sold = new Set(this.txs.filter((t) => t[1] === 'msell').map((t) => t[2]));
+    this.teamMl = this.parseMl(tm.ml).filter((m) => { if (!sold.has(m.id)) return true; mo[m.mk] = Math.max(0, (mo[m.mk] | 0) - 1); return false; });
     this.teamMo = mo;
     // carrying a team Auto-Miner: the host has to agree it's ours
     const c = Player.carrying;

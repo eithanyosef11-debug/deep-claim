@@ -66,6 +66,10 @@ const UI = {
       case 'buyUp': Game.buyUpgrade(arg, btn); break;
       case 'buyMachine': Game.buyMachine(btn, +arg); break;
       case 'carry': Game.carryFromStorage(+arg); break;
+      case 'sellMachine': // two taps, so nobody sells one by accident
+        if (btn.dataset.sure) Game.sellMachine(+arg);
+        else { btn.dataset.sure = '1'; btn.textContent = 'Sure?'; btn.classList.add('sure'); }
+        break;
       case 'buyPlot': Game.buyPlot(btn); break;
       case 'gift': this.toast(Progress.giftHint(), 'info'); break;
       case 'claimC': Progress.claim(+arg, btn); break;
@@ -232,7 +236,7 @@ const UI = {
       else if (!unlocked) buy = `<div class="price no">${money(price)}</div><span class="tag">${ICON.lock} Own a ${MACHINE_MODELS[mk - 1].name.replace('Auto-Miner ', '')} first</span>`;
       else if (!here) buy = `<div class="price ${can ? '' : 'no'}">${money(price)}</div>${this.notHere('workshop')}`;
       else buy = `<div class="price ${can ? '' : 'no'}">${money(price)}</div><button class="btn buy" data-act="buyMachine" data-arg="${mk}" ${can ? '' : 'disabled'}>Buy &amp; carry</button>`;
-      return `<div class="row${unlocked ? '' : ' dim'}"><img src="${Icons.machine(mk)}" alt=""><div class="row-main"><b>${M.name}${owned ? ` <span class="tag good">x${owned} owned</span>` : ''}</b><span class="stats"><b>${fmtNum(machineDps(mk, G.up.overdrive))} dmg/s</b> · about ${fmtNum(Math.round(machineDps(mk, G.up.overdrive) / cur))}x your current tool</span><span>Buy as many as you like. Each extra copy costs 25% more.</span></div><div class="row-buy">${buy}</div></div>`;
+      return `<div class="row${unlocked ? '' : ' dim'}"><img src="${Icons.machine(mk)}" alt=""><div class="row-main"><b>${M.name}${owned ? ` <span class="tag good">x${owned} owned</span>` : ''}</b><span class="stats"><b>${fmtNum(machineDps(mk, G.up.overdrive))} dmg/s</b> · about ${fmtNum(Math.round(machineDps(mk, G.up.overdrive) / cur))}x your current tool</span><span>Buy as many as you like. Each extra copy costs 25% more. Sell one back any time for half price.</span></div><div class="row-buy">${buy}</div></div>`;
     }).join('');
     const nextPlot = PLOTS[G.plotsOwned];
     const tip = nextPlot && nextPlot.price < machinePrice(0) ? `<p class="note">Tip: Plot ${G.plotsOwned + 1} costs ${money(nextPlot.price)}, less than another Auto-Miner. Expanding first pays off.</p>` : '';
@@ -244,6 +248,7 @@ const UI = {
       else if (m.state === 'storage') { st = 'In storage'; act = here && !Player.carrying ? `<button class="btn" data-act="carry" data-arg="${m.id}">Carry</button>` : ''; }
       else if (m.state === 'carried' || m.state === 'raising') st = 'Being carried';
       else st = `Digging Plot ${m.plot + 1} · ${Math.max(0, World.plots[m.plot].clearedTo)} m · ${moneyShort(m.rate * sellMult())}/s`;
+      if (here && machineSellable(m)) act += `<button class="btn ghost msell" data-act="sellMachine" data-arg="${m.id}" title="Sell it back to Dex for half of what the last one cost">Sell ${moneyShort(machineRefund(m.mk))}</button>`;
       return `<div class="row slim"><img src="${Icons.machine(m.mk)}" alt=""><div class="row-main"><b>${MM.name}</b><span>${st}</span><span class="stats">${fmtNum(machineDps(m.mk, G.up.overdrive))} dmg/s · ${fmtNum(m.mined)} blocks mined</span></div><div class="row-buy">${act}</div></div>`;
     }).join('');
     return {

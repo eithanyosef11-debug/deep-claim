@@ -137,6 +137,10 @@ const machineDps = (mk, overdrive) => MACHINE_MODELS[Math.min(mk, MACHINE_MODELS
 /* every model can be bought any number of times; each copy you already own makes the next one 25% pricier */
 const machinesOwned = (mk) => (typeof Net !== 'undefined' && Net.teamGuest() ? Net.teamMachines(mk) : G.machines.filter((m) => m.mk === mk).length);
 const machinePrice = (mk, owned = machinesOwned(mk)) => Math.floor(MACHINE_MODELS[mk].price * Math.pow(1.25, owned));
+/* selling an Auto-Miner back to Dex pays half of what the last copy of that model cost */
+const MACHINE_REFUND = 0.5;
+const machineRefund = (mk) => Math.floor(MACHINE_REFUND * machinePrice(mk, Math.max(0, machinesOwned(mk) - 1)));
+const machineSellable = (m) => m && (m.state === 'storage' || m.state === 'working');
 const machineUnlocked = (mk) => mk === 0 || machinesOwned(mk - 1) > 0;
 const machineLevelOk = (mk) => gateLevel() >= MACH_REQ[mk];
 

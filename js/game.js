@@ -586,6 +586,31 @@ const Game = {
     NPCs.say('engineer', 'She\'s all yours. Mind the drill!');
     Save.save(true);
   },
+  /* sell an Auto-Miner back to Dex (from storage, or straight out of a plot) */
+  sellMachine(id) {
+    if (!this.atBuilding('workshop')) { UI.toast('Visit the Machine Workshop to sell Auto-Miners.', 'warn'); return; }
+    if (Net.teamGuest()) {
+      const e = Net.teamFind((q) => q.id === id);
+      if (!machineSellable(e)) return;
+      const pay = machineRefund(e.mk);
+      Net.teamTx('msell', id, pay); // the host does it for real
+      Sfx.coin(2);
+      UI.toast(`Sold ${MACHINE_MODELS[e.mk].name} for ${money(pay)}. The money goes to the team.`, 'good');
+      UI.renderPanel(true);
+      return;
+    }
+    const m = G.machines.find((q) => q.id === id);
+    if (!machineSellable(m) || m === Player.carrying) return;
+    const pay = machineRefund(m.mk);
+    G.machines = G.machines.filter((q) => q !== m);
+    G.money += pay;
+    Sfx.coin(2);
+    FX.uiDollars(R.W / 2, R.H * 0.42, 14, 0.8);
+    NPCs.say('engineer', pick(['I will give her a good home.', 'Fair trade. She still has some life in her!', 'Back to the garage she goes.']));
+    UI.toast(`Sold ${MACHINE_MODELS[m.mk].name} for ${money(pay)}.`, 'good');
+    UI.renderPanel(true);
+    Save.save(true);
+  },
   carryFromStorage(id) {
     if (Net.teamGuest()) {
       const e = Net.teamFind((q) => q.id === id);
@@ -715,6 +740,16 @@ const Game = {
         UI.toast(`${who} is level ${L}: the whole team is now level ${L}!`, 'good');
         Save.save(true);
       } else if (L === G.level && xp > G.xp && L < MAX_LEVEL) G.xp = Math.min(xp, xpNeed(L) - 1);
+      return;
+    } else if (kind === 'msell') {
+      const m = G.machines.find((q) => q.id === arg);
+      if (!machineSellable(m) || m === Player.carrying) return;
+      const pay = machineRefund(m.mk);
+      G.machines = G.machines.filter((q) => q !== m);
+      G.money += pay;
+      UI.toast(`${who} sold ${MACHINE_MODELS[m.mk].name} for ${money(pay)}.`, 'info');
+      if (UI.panel) UI.renderPanel(true);
+      Save.save(true);
       return;
     } else if (kind === 'claim') {
       Progress.claim(arg | 0, null, who);
