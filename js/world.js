@@ -125,7 +125,7 @@ const World = {
     return fi;
   },
   setLuck(level) {
-    const m = (1 + 0.08 * level) * (1 + 0.06 * crystalLvl('luck'));
+    const m = (1 + 0.08 * level);
     if (m !== this.luckMult) { this.luckMult = m; this.plots.forEach((pl) => { pl.cache = []; }); }
   },
   blockHP(p, c, r) {

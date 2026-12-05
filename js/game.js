@@ -15,8 +15,7 @@ function freshState() {
     stats: { blocks: 0, playTime: 0, deepest: -1, sold: 0 },
     settings: { mute: false, vol: 0.7, haptics: true },
     time: 0.12, clock: 0, slowmo: 0, nav: null, started: false,
-    level: 1, xp: 0, crystals: 0, rebirths: 0, runEarned: 0,
-    cu: { value: 0, power: 0, xp: 0, machines: 0, luck: 0, broker: 0, start: 0, level: 0 },
+    level: 1, xp: 0, rebirths: 0, runEarned: 0,
     contracts: [], daily: null, cDone: 0, cId: 0, skipT: -999, bonus: 0, bonusFrom: 0,
   };
 }

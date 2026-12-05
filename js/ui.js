@@ -70,7 +70,6 @@ const UI = {
       case 'gift': this.toast(Progress.giftHint(), 'info'); break;
       case 'claimC': Progress.claim(+arg, btn); break;
       case 'skipC': Progress.skip(+arg); break;
-      case 'buyCr': Progress.buyCrystal(arg, btn); break;
       case 'rebirth': this.renderPanel(true, { confirmRebirth: true }); break;
       case 'rebirthYes': Progress.rebirth(); break;
       case 'nav': Game.setNavTo(arg); this.close(); break;
@@ -116,9 +115,9 @@ const UI = {
   sig() {
     const atS = (k) => (Game.atBuilding(k) ? 1 : 0);
     switch (this.panel) {
-      case 'inventory': return JSON.stringify(G.inv) + G.up.market + crystalLvl('value');
+      case 'inventory': return JSON.stringify(G.inv) + G.up.market + '|' + G.rebirths;
       case 'contracts': return JSON.stringify(Progress.all().map((c) => [c.id, Math.floor(c.have), c.done])) + Math.ceil(G.stats.playTime - G.skipT >= 120 ? 0 : 1);
-      case 'rebirth': return [G.crystals, JSON.stringify(G.cu), crystalsFor(G.runEarned), G.level, Net.state].join('|');
+      case 'rebirth': return [G.rebirths, money(G.runEarned), G.level, Net.state].join('|');
       case 'level': return G.level + '|' + Math.floor((G.xp / xpNeed(G.level)) * 50);
       case 'equipment': return G.tools.join() + '|' + G.equipped;
       case 'shop': return gateLevel() + G.tools.join() + G.equipped + atS('shop') + TOOLS.map((t) => (G.money >= t.price ? 1 : 0)).join('');
@@ -291,7 +290,7 @@ const UI = {
         <div><h3>Menus</h3><p>The buttons on the left and right open your index, tools, shop, upgrades, plots, machines, contracts, rebirth and friends. Sound, this guide and your save sit at the bottom.</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
         <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
-        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth trades your claim for Deep Crystals that power up every run.</p></div>
+        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth starts you over with a permanent +10% sell price.</p></div>
       </div>`,
     };
     return {
@@ -304,7 +303,7 @@ const UI = {
         <div><h3>Menus</h3><p><kbd>I</kbd> index · <kbd>Q</kbd> equipment · <kbd>B</kbd> shop · <kbd>U</kbd> upgrades · <kbd>N</kbd> machines · <kbd>P</kbd> plots · <kbd>C</kbd> contracts · <kbd>G</kbd> rebirth · <kbd>L</kbd> level · <kbd>1</kbd>-<kbd>9</kbd> quick equip · <kbd>M</kbd> mute</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
         <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
-        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth trades your claim for Deep Crystals that power up every run.</p></div>
+        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth starts you over with a permanent +10% sell price.</p></div>
       </div>`,
     };
   },
@@ -390,7 +389,7 @@ const UI = {
         <small class="c-from">${c.daily ? 'DAILY CONTRACT · ' : ''}${N.name} the ${N.role}</small>
         <b>${this.contractTitle(c)}</b><span>${Progress.line(c)}</span>
         <div class="c-bar"><i style="width:${pct * 100}%"></i><em>${c.done ? 'Done!' : prog}</em></div>
-        <span class="stats">Reward: <b class="c-cash">${money(c.cash)}</b> · <b class="c-xp">${fmtNum(c.xp)} XP</b>${c.cr ? ` · <b class="c-cr">${c.cr} Deep Crystal</b>` : ''}</span>
+        <span class="stats">Reward: <b class="c-cash">${money(c.cash)}</b> · <b class="c-xp">${fmtNum(c.xp)} XP</b></span>
       </div><div class="row-buy">${btn}</div></div>`;
   },
   contractTitle(c) { return escapeHtml(Progress.title(c)); },
@@ -424,27 +423,20 @@ const UI = {
 
   /* ---------------- rebirth ---------------- */
   panel_rebirth(opts) {
-    const st = Progress.rebirthState();
-    const rows = Object.entries(CRYSTAL_UPS).map(([k, u]) => {
-      const l = crystalLvl(k), max = l >= u.max, cost = crystalCost(k, l), can = G.crystals >= cost;
-      const btn = max ? '<span class="tag good">Maxed</span>' : `<div class="price cr ${can ? '' : 'no'}">${ICON.gem} ${fmtNum(cost)}</div><button class="btn buy cr" data-act="buyCr" data-arg="${k}" ${can ? '' : 'disabled'}>Buy</button>`;
-      return `<div class="row"><div class="up-badge cr">${ICON.gem}<b>${l}</b></div><div class="row-main"><b>${u.name}</b><span>${u.desc}</span><span class="stats">Now: ${u.fmt(l)}${max ? '' : ` → <b>${u.fmt(l + 1)}</b>`}</span></div><div class="row-buy">${btn}</div></div>`;
-    }).join('');
+    const st = Progress.rebirthState(), now = rebirthMult(), after = rebirthMult((G.rebirths | 0) + 1);
     const go = st.ok
       ? (opts.confirmRebirth
-        ? `<p class="rb-warn">Your money, tools, upgrades, plots, Auto-Miners and level start over. You keep your crystals, crystal upgrades and stats. Sure?</p><div class="gate-buy"><button class="btn danger big" data-act="rebirthYes">Yes, rebirth for ${fmtNum(st.cr)} crystals</button><button class="btn ghost" data-act="open" data-arg="rebirth">Not yet</button></div>`
-        : `<div class="gate-buy"><button class="btn buy big cr" data-act="rebirth">Rebirth for +${fmtNum(st.cr)} Deep Crystals</button></div>`)
+        ? `<p class="rb-warn">Your money, tools, upgrades, plots, Auto-Miners and level start over. You keep your sell-price boost and your stats. Sure?</p><div class="gate-buy"><button class="btn danger big" data-act="rebirthYes">Yes, rebirth</button><button class="btn ghost" data-act="open" data-arg="rebirth">Not yet</button></div>`
+        : `<div class="gate-buy"><button class="btn buy big cr" data-act="rebirth">Rebirth: sell price x${after.toFixed(1)}</button></div>`)
       : `<p class="note" style="text-align:center">${ICON.lock} ${escapeHtml(st.why)}</p>`;
-    const next = Math.pow(st.cr + 1, 3) * 1e9;
     return {
       kicker: G.rebirths ? `REBIRTHS: ${G.rebirths}` : 'START OVER, STRONGER', title: 'Rebirth',
-      html: `<div class="rb-top"><div><small>Your Deep Crystals</small><b class="cr-big">${ICON.gem} ${fmtNum(G.crystals)}</b></div><div><small>Rebirth now and get</small><b class="cr-big soft">+${fmtNum(st.cr)}</b><small>Next crystal at ${money(next)} earned this run (now ${money(G.runEarned)})</small></div></div>
-        <p class="note">Sell your whole claim and start again from 0$. You get Deep Crystals for everything you earned this run. They buy permanent power that makes every run faster. Needs level ${REBIRTH_LEVEL}.</p>
-        ${go}
-        <h3>Crystal Shop</h3><div class="rows">${rows}</div>
-        <p class="note">Crystal upgrades are yours forever. Head Start and Veteran kick in on your next rebirth. You can also get a crystal from each daily contract.</p>`,
+      html: `<div class="rb-top"><div><small>Your sell price boost</small><b class="cr-big">${ICON.gem} x${now.toFixed(1)}</b></div><div><small>After this rebirth</small><b class="cr-big soft">x${after.toFixed(1)}</b><small>Needs level ${REBIRTH_LEVEL} and ${money(st.need)} earned this run (now ${money(G.runEarned)})</small></div></div>
+        <p class="note">Sell your whole claim and start again from 0$. Every rebirth makes everything you sell worth 10% more, forever. Each rebirth needs 3 times more money earned in the run than the one before.</p>
+        ${go}`,
     };
   },
+
 
   /* ---------------- the 5-minute bonus ---------------- */
   panel_bonus() {
@@ -533,11 +525,11 @@ const UI = {
     if (this.last.mflash !== fl) { this.last.mflash = fl; this.el['money-val'].classList.toggle('spent', fl); }
     let bag = 0; for (const k in G.inv) bag += G.inv[k].v;
     this.set('bag-val', money(bag * sellMult()));
-    // level, XP and crystals
+    // level, XP and rebirth boost
     this.set('lvl-val', `LV ${G.level}`);
     const xpw = `${G.level >= MAX_LEVEL ? 100 : clamp((G.xp / xpNeed(G.level)) * 100, 0, 100).toFixed(1)}%`;
     if (this.last.xpw !== xpw) { this.last.xpw = xpw; this.el['xp-fill'].style.width = xpw; }
-    this.set('cr-val', G.crystals > 0 ? fmtNum(G.crystals) : '');
+    this.set('cr-val', G.rebirths > 0 ? `x${rebirthMult().toFixed(1)}` : '');
     const rd = Progress.ready();
     if (this.last.rd !== rd) { this.last.rd = rd; this.el['ct-badge'].hidden = !rd; this.el['ct-badge'].textContent = rd; this.el['ct-badge'].parentNode.classList.toggle('alert', rd > 0); }
     // depth

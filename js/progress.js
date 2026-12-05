@@ -1,7 +1,7 @@
 'use strict';
 /* ==========================================================================
    Deep Claim — player levels & XP, NPC contracts, the one-time 5-minute
-   bonus, and Rebirth with its Deep Crystal shop
+   bonus, and Rebirth
    ========================================================================== */
 
 const MAX_LEVEL = 100;
@@ -17,23 +17,12 @@ const gateLevel = () => (typeof Net !== 'undefined' && Net.teamGuest() && Net.tm
 const upgradeCap = (k) => capAt(k, gateLevel());
 const upgradeCapLevel = (k, lvl) => { for (let L = gateLevel() + 1; L <= MAX_LEVEL; L++) if (capAt(k, L) > lvl) return L; return MAX_LEVEL; };
 
-/* ---------- Rebirth: Deep Crystals and what they buy (kept forever) ---------- */
+/* ---------- Rebirth: start over for a small permanent boost ---------- */
 const REBIRTH_LEVEL = 25;
-const crystalsFor = (earned) => Math.floor(Math.cbrt(Math.max(0, earned) / 1e9));
-const HEAD_START = [0, 10e3, 250e3, 5e6, 100e6, 2e9, 50e9, 1e12];
-const CRYSTAL_UPS = {
-  value: { name: 'Rich Veins', desc: '+25% selling price per level', base: 1, growth: 1.5, max: 40, fmt: (l) => `x${(1 + 0.25 * l).toFixed(2)} sell price` },
-  power: { name: 'Iron Arms', desc: '+20% mining power per level', base: 2, growth: 1.6, max: 30, fmt: (l) => `x${(1 + 0.2 * l).toFixed(2)} power` },
-  xp: { name: 'Quick Learner', desc: '+25% XP per level', base: 1, growth: 1.6, max: 20, fmt: (l) => `x${(1 + 0.25 * l).toFixed(2)} XP` },
-  machines: { name: 'Turbo Gears', desc: '+30% Auto-Miner speed per level', base: 2, growth: 1.7, max: 25, fmt: (l) => `x${(1 + 0.3 * l).toFixed(2)} machine speed` },
-  luck: { name: 'Lucky Charm', desc: '+6% ore chance per level', base: 3, growth: 1.8, max: 20, fmt: (l) => `x${(1 + 0.06 * l).toFixed(2)} ore chance` },
-  broker: { name: 'Contract Broker', desc: '+25% contract rewards per level. Level 1 adds a 4th contract slot', base: 2, growth: 1.8, max: 10, fmt: (l) => `+${l * 25}% rewards${l ? ' · 4 slots' : ''}` },
-  start: { name: 'Head Start', desc: 'Start every new run with cash', base: 3, growth: 2.4, max: 7, fmt: (l) => `${money(HEAD_START[l])} at the start` },
-  level: { name: 'Veteran', desc: 'Start every new run 3 levels higher', base: 2, growth: 2, max: 10, fmt: (l) => `Start at level ${1 + 3 * l}` },
-};
-const crystalCost = (k, l) => Math.ceil(CRYSTAL_UPS[k].base * Math.pow(CRYSTAL_UPS[k].growth, l));
-const crystalLvl = (k) => (typeof G !== 'undefined' && G.cu ? G.cu[k] | 0 : 0);
-const sellMult = () => (1 + 0.1 * G.up.market) * (1 + 0.25 * crystalLvl('value'));
+const REBIRTH_BOOST = 0.1; // +10% selling price per rebirth, kept forever
+const rebirthNeed = (n) => 1e9 * Math.pow(3, n); // money to earn in one run before the next rebirth
+const rebirthMult = (n = typeof G !== 'undefined' ? G.rebirths | 0 : 0) => 1 + REBIRTH_BOOST * n;
+const sellMult = () => (1 + 0.1 * G.up.market) * rebirthMult();
 
 /* ---------- the 5-minute bonus ---------- */
 /* a good player who upgrades smartly earns about 10,000$ in their first 5 minutes
@@ -65,7 +54,7 @@ const Progress = {
   /* ---------------- XP & levels ---------------- */
   gainXp(n) {
     if (!(n > 0) || G.level >= MAX_LEVEL) return;
-    G.xp += n * (1 + 0.25 * crystalLvl('xp'));
+    G.xp += n;
     while (G.level < MAX_LEVEL && G.xp >= xpNeed(G.level)) { G.xp -= xpNeed(G.level); G.level++; this.ups.push(G.level); }
     if (G.level >= MAX_LEVEL) G.xp = 0;
   },
@@ -126,7 +115,7 @@ const Progress = {
   },
 
   /* ---------------- contracts ---------------- */
-  slots() { return 3 + (crystalLvl('broker') > 0 ? 1 : 0); },
+  slots() { return 3; },
   all() { return G.daily && G.daily.c ? G.contracts.concat([G.daily.c]) : G.contracts; },
   ready() { return this.all().filter((c) => c.done).length; },
   today() { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; },
@@ -162,9 +151,8 @@ const Progress = {
       c.have = cur; c.n = cur + Math.round(rand(12, 28) * k);
     } else if (kind === 'sell') { c.npc = 'merchant'; c.n = niceNum(ref * 0.6 * k); }
     else { c.npc = 'engineer'; c.n = Math.round(((120 + 40 * working) * k) / 10) * 10; }
-    c.cash = niceNum(ref * rand(0.14, 0.2) * (daily ? 4 : 1) * (1 + 0.25 * crystalLvl('broker')));
+    c.cash = niceNum(ref * rand(0.14, 0.2) * (daily ? 4 : 1));
     c.xp = Math.round(xpNeed(L) * (daily ? 1.2 : rand(0.3, 0.42)) * (kind === 'deep' ? 1.15 : 1));
-    c.cr = daily ? 1 : 0;
     return c;
   },
   title(c) {
@@ -211,12 +199,11 @@ const Progress = {
       if (Net.teamGuest()) Net.teamTx('earn', '', c.cash); // shared mine: the pay goes into the team's money
       else { G.money += c.cash; G.totalEarned += c.cash; G.runEarned += c.cash; }
     }
-    if (c.cr) G.crystals += c.cr;
     this.gainXp(c.xp);
     Game.celebrate(btn, ['#ffd23f', '#3dff7a', '#ffffff', '#b26bff']);
     FX.uiDollars(R.W / 2, R.H * 0.42, 24, 1);
     NPCs.say(c.npc, pick(['Pleasure doing business!', 'Here\'s your pay. Well earned!', 'Come back for more work!']));
-    UI.toast(`Reward: ${money(c.cash)} and ${fmtNum(c.xp)} XP${c.cr ? ` and ${c.cr} Deep Crystal` : ''}!`, 'good');
+    UI.toast(`Reward: ${money(c.cash)} and ${fmtNum(c.xp)} XP!`, 'good');
     this.refreshContracts();
     UI.renderPanel(true);
     Save.save(true);
@@ -255,23 +242,22 @@ const Progress = {
 
   /* ---------------- Rebirth ---------------- */
   rebirthState() {
-    const cr = crystalsFor(G.runEarned);
-    if (Net.state === 'in') return { ok: false, cr, why: 'Leave the online room first.' };
-    if (G.level < REBIRTH_LEVEL) return { ok: false, cr, why: `Reach level ${REBIRTH_LEVEL} first (you are level ${G.level}).` };
-    if (cr < 1) return { ok: false, cr, why: `Earn ${money(1e9)} in this run first (so far: ${money(G.runEarned)}).` };
-    return { ok: true, cr };
+    const need = rebirthNeed(G.rebirths | 0);
+    if (Net.state === 'in') return { ok: false, need, why: 'Leave the online room first.' };
+    if (G.level < REBIRTH_LEVEL) return { ok: false, need, why: `Reach level ${REBIRTH_LEVEL} first (you are level ${G.level}).` };
+    if (G.runEarned < need) return { ok: false, need, why: `Earn ${money(need)} in this run first (so far: ${money(G.runEarned)}).` };
+    return { ok: true, need };
   },
   rebirth() {
     const st = this.rebirthState();
     if (!st.ok) { Sfx.deny(); UI.toast(st.why, 'warn'); return; }
     const keep = {
-      crystals: G.crystals + st.cr, cu: { ...G.cu }, rebirths: G.rebirths + 1, discovered: G.discovered, stats: G.stats, settings: G.settings,
+      rebirths: G.rebirths + 1, discovered: G.discovered, stats: G.stats, settings: G.settings,
       time: G.time, totalEarned: G.totalEarned, bestSale: G.bestSale, daily: G.daily, bonus: 1, cDone: G.cDone, cId: G.cId, skipT: -999,
     };
     Save.apply(null);
     Object.assign(G, keep);
-    G.money = HEAD_START[crystalLvl('start')] || 0;
-    G.level = Math.min(MAX_LEVEL, 1 + 3 * crystalLvl('level')); G.xp = 0;
+    G.money = 0; G.level = 1; G.xp = 0;
     G.runEarned = 0; G.contracts = [];
     if (G.daily && G.daily.c && G.daily.c.kind === 'deep') G.daily = null; // its plot is gone: a fresh daily comes
     World.setLuck(0);
@@ -284,23 +270,10 @@ const Progress = {
     G.nav = { x: (World.hole0(0) + 2.5) * TILE, y: -40, label: 'Plot 1' };
     UI.discMat = MAT.voidshard; UI.discT = 4;
     UI.el['disc-kicker'].textContent = `REBIRTH #${G.rebirths}`;
-    UI.showBanner({ name: `+${fmtNum(st.cr)} Deep Crystals`, c1: '#c06bff', rarity: 0 }, 'Spend them in the Rebirth menu (G)', 'A fresh claim', '#c06bff');
+    UI.showBanner({ name: `Sell price x${rebirthMult().toFixed(1)}`, c1: '#c06bff', rarity: 0 }, 'A permanent boost for every run', 'A fresh claim', '#c06bff');
     R.addFlash('#c06bff', 0.5); R.addShake(0.6);
     FX.uiBurst(R.W / 2, R.H * 0.3, 120, ['#c06bff', '#6ffcff', '#ffffff', '#ffd23f'], 1.4);
     Sfx.discover(7); Touch.buzz([40, 60, 40, 60, 120]);
-    Save.save(true);
-  },
-  buyCrystal(k, btn) {
-    const u = CRYSTAL_UPS[k], l = crystalLvl(k);
-    if (!u || l >= u.max) return;
-    const cost = crystalCost(k, l);
-    if (G.crystals < cost) { Sfx.deny(); UI.toast(`You need ${fmtNum(cost - G.crystals)} more Deep Crystals.`, 'warn'); return; }
-    G.crystals -= cost; G.cu[k] = l + 1;
-    if (k === 'luck') World.setLuck(G.up.luck);
-    if (k === 'broker') this.refreshContracts();
-    Game.celebrate(btn, ['#c06bff', '#6ffcff', '#ffffff']);
-    UI.toast(`${u.name} → level ${G.cu[k]}`, 'good');
-    UI.renderPanel(true);
     Save.save(true);
   },
 
@@ -319,19 +292,18 @@ const Progress = {
     const num = (v, def = 0) => (typeof v === 'number' && isFinite(v) ? v : def);
     if (typeof d.level !== 'number') { this.migrate(d, G); return; }
     G.level = clamp(num(d.level, 1) | 0, 1, MAX_LEVEL); G.xp = Math.max(0, num(d.xp));
-    G.crystals = Math.max(0, num(d.crystals) | 0); G.rebirths = Math.max(0, num(d.rebirths) | 0);
-    if (d.cu) for (const k in CRYSTAL_UPS) G.cu[k] = clamp(num(d.cu[k]) | 0, 0, CRYSTAL_UPS[k].max);
+    G.rebirths = Math.max(0, num(d.rebirths) | 0);
     G.runEarned = Math.max(0, num(d.runEarned)); G.cDone = Math.max(0, num(d.cDone) | 0); G.cId = Math.max(0, num(d.cId) | 0);
     G.bonus = d.bonus ? 1 : 0; G.bonusFrom = num(d.bonusFrom); G.skipT = num(d.skipT, -999);
     const okC = (c) => c && typeof c === 'object' && CONTRACT_KINDS.includes(c.kind) && CONTRACT_NPC[c.npc] && num(c.n) > 0
       && (c.kind !== 'ore' || MAT[c.mat]) && (c.kind !== 'deep' || (Number.isInteger(c.plot) && c.plot >= 0 && c.plot < PLOT_COUNT));
-    const fix = (c) => ({ id: num(c.id) | 0, kind: c.kind, npc: c.npc, mat: c.mat, plot: c.plot, n: num(c.n), have: num(c.have), done: !!c.done, daily: !!c.daily, cash: Math.max(0, num(c.cash)), xp: Math.max(0, num(c.xp)), cr: clamp(num(c.cr) | 0, 0, 5) });
+    const fix = (c) => ({ id: num(c.id) | 0, kind: c.kind, npc: c.npc, mat: c.mat, plot: c.plot, n: num(c.n), have: num(c.have), done: !!c.done, daily: !!c.daily, cash: Math.max(0, num(c.cash)), xp: Math.max(0, num(c.xp)) });
     if (Array.isArray(d.contracts)) G.contracts = d.contracts.filter(okC).slice(0, 4).map(fix);
     if (d.daily && typeof d.daily.day === 'string') G.daily = { day: d.daily.day, c: okC(d.daily.c) ? fix(d.daily.c) : null };
   },
   save() {
-    return { level: G.level, xp: G.xp, crystals: G.crystals, cu: G.cu, rebirths: G.rebirths, runEarned: G.runEarned, contracts: G.contracts, daily: G.daily, cDone: G.cDone, cId: G.cId, bonus: G.bonus, bonusFrom: G.bonusFrom, skipT: G.skipT };
+    return { level: G.level, xp: G.xp, rebirths: G.rebirths, runEarned: G.runEarned, contracts: G.contracts, daily: G.daily, cDone: G.cDone, cId: G.cId, bonus: G.bonus, bonusFrom: G.bonusFrom, skipT: G.skipT };
   },
 };
 /* the parts of a save that belong to the player, not the mine (kept while visiting a friend's shared mine) */
-const PERSONAL_KEYS = ['level', 'xp', 'crystals', 'cu', 'rebirths', 'contracts', 'daily', 'cDone', 'cId', 'skipT'];
+const PERSONAL_KEYS = ['level', 'xp', 'rebirths', 'contracts', 'daily', 'cDone', 'cId', 'skipT'];
