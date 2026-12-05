@@ -13,7 +13,7 @@
 
 const NET_MAX = 5;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 11;
+const GAME_VER = 12;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a', '#c38bff'];
 
@@ -24,7 +24,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null,
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null, kicked: [], kickedPeers: new Set(),
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -59,6 +59,40 @@ const Net = {
     this.lobbyPresence();
   },
   myName() { return this.name.trim() || 'Miner'; },
+  /* a random id for this browser, so a host can keep a kicked player out of the room */
+  myDid() {
+    if (this.did) return this.did;
+    try { this.did = localStorage.getItem('deepclaim_did'); } catch (e) { /* storage unavailable */ }
+    if (!this.did || !/^[a-z0-9]{8,24}$/.test(this.did)) {
+      this.did = Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8);
+      try { localStorage.setItem('deepclaim_did', this.did); } catch (e) { /* ignore */ }
+    }
+    return this.did;
+  },
+  /* host only: send a player out of the room (they can't come back while the room is open) */
+  kick(peer) {
+    if (!this.isHost || this.state !== 'in' || !this.nr) return;
+    const r = this.remotes.get(peer);
+    if (!r) return;
+    const p = this.nr.peers().find((q) => q.peer === peer);
+    const did = p && p.presence && typeof p.presence.did === 'string' ? p.presence.did : null;
+    if (did && !this.kicked.includes(did)) this.kicked = this.kicked.concat([did]).slice(-12);
+    this.kickedPeers.add(peer);
+    this.remotes.delete(peer);
+    for (const m of G.machines) if (m.state === 'away' && m.by === peer) { m.state = 'storage'; m.plot = -1; m.by = null; }
+    UI.toast(`You kicked ${r.name} out of the room.`, 'info');
+    this.push(true);
+    this.onPeers(this.nr.peers());
+    UI.renderPanel(true);
+  },
+  isKicked(p, kk) {
+    return p.presence.role === 'guest' && ((this.isHost && this.kickedPeers.has(p.peer)) || (typeof p.presence.did === 'string' && kk.includes(p.presence.did)));
+  },
+  hostKicks(peers) {
+    if (this.isHost) return this.kicked;
+    const h = peers.find((p) => !p.sameTab && p.presence && p.presence.role === 'host');
+    return h && Array.isArray(h.presence.kk) ? h.presence.kk : [];
+  },
 
   /* public rooms come from the hosts' presence in the lobby */
   onLobby(peers) {
@@ -117,7 +151,7 @@ const Net = {
       return;
     }
     this.t0 = Date.now(); this.joinPerf = performance.now(); this.code = code; this.isHost = false;
-    await this.nr.presence({ v: 1, gv: GAME_VER, role: 'guest', nm: this.myName(), t: this.t0 }).catch(() => {});
+    await this.nr.presence({ v: 1, gv: GAME_VER, role: 'guest', nm: this.myName(), t: this.t0, did: this.myDid() }).catch(() => {});
     // wait for the host to show up
     let host = null;
     for (let i = 0; i < 40 && !host; i++) {
@@ -132,6 +166,11 @@ const Net = {
       this.fail(hv < GAME_VER
         ? `${String(host.presence.nm || 'The host').slice(0, 16)} has an older version of the game. Ask them to refresh the page, then host again.`
         : 'This room uses a newer version of the game. Refresh this page, then join again.');
+      return;
+    }
+    if (Array.isArray(host.presence.kk) && host.presence.kk.includes(this.myDid())) {
+      await this.dropRoom();
+      this.fail(`${String(host.presence.nm || 'The host').slice(0, 16)} kicked you out of room ${code}, so you can't join it again.`);
       return;
     }
     this.mode = host.presence.mode === 'own' ? 'own' : 'shared';
@@ -157,7 +196,7 @@ const Net = {
     await this.dropRoom();
     this.state = this.room ? 'ready' : 'unavailable';
     this.remotes.clear(); this.rows = []; this.sent = {}; this.breaks = []; this.me = null; this.txSeen = {};
-    this.code = null; this.isHost = false; this.mode = null;
+    this.code = null; this.isHost = false; this.mode = null; this.kicked = []; this.kickedPeers = new Set();
     if (wasShared) this.leaveShared();
     // a host lifted to a friend's higher level: back to their own level
     if (this.hostOwn) { G.level = this.hostOwn.level; G.xp = this.hostOwn.xp; this.hostOwn = null; }
@@ -394,7 +433,8 @@ const Net = {
     this.unsubs.push(nr.onPeers((ch) => this.onPeers(ch.peers), (e) => { if (this.nr === nr) this.leave(e && e.code === 'host_left' ? 'The host closed the room.' : 'Lost the connection to the room.'); }));
   },
   ordered(peers) {
-    return peers.filter((p) => p.kind === 'viewer' && p.presence && (p.presence.role === 'host' || p.presence.role === 'guest'))
+    const kk = this.hostKicks(peers);
+    return peers.filter((p) => p.kind === 'viewer' && p.presence && (p.presence.role === 'host' || p.presence.role === 'guest') && !this.isKicked(p, kk))
       .slice().sort((a, b) => (a.presence.role === 'host' ? 0 : 1) - (b.presence.role === 'host' ? 0 : 1) || (+a.presence.t || 0) - (+b.presence.t || 0) || (a.peer < b.peer ? -1 : 1));
   },
   playerCount() { return this.state === 'in' ? 1 + this.remotes.size : 0; },
@@ -402,6 +442,7 @@ const Net = {
     if (!this.nr) return;
     const mine = peers.find((p) => p.sameTab);
     if (mine) this.me = mine.peer;
+    if (!this.isHost && this.hostKicks(peers).includes(this.myDid())) { this.leave('The host kicked you out of the room.'); return; }
     const order = this.ordered(peers);
     if (!this.isHost && order.findIndex((p) => p.sameTab) >= NET_MAX) { this.leave(`Room ${this.code} filled up (${NET_MAX} players).`); return; }
     const list = order.slice(0, NET_MAX).filter((p) => !p.sameTab);
@@ -592,7 +633,7 @@ const Net = {
       f: Player.facing, tl: G.equipped, mn: Player.mine.active ? 1 : 0, am: Math.round(Player.mine.aim * 100) / 100,
       el: Player.inElev, cr: Player.carrying ? 1 : 0, bk: this.breaks.slice(-32),
     };
-    if (this.isHost) st.mode = this.mode;
+    if (this.isHost) { st.mode = this.mode; st.kk = this.kicked; } else st.did = this.myDid();
     if (this.mode === 'shared') {
       // team state: often enough to feel instant, not every frame
       if (this.isHost && (all || !(this.tmT > 0))) { st.tm = this.teamState(); this.tmT = 0.35; }

@@ -87,6 +87,10 @@ const UI = {
       case 'netHost': Net.host(); this.renderPanel(true); break;
       case 'netJoin': Net.join(arg || Net.draftCode); break;
       case 'netLeave': Net.leave(); break;
+      case 'netKick': // two taps, so nobody gets kicked by accident
+        if (btn.dataset.sure) Net.kick(arg);
+        else { btn.dataset.sure = '1'; btn.textContent = 'Sure?'; btn.classList.add('sure'); }
+        break;
       case 'netCopy': {
         const done = () => { btn.textContent = 'Copied!'; setTimeout(() => this.renderPanel(true), 1200); };
         try { navigator.clipboard.writeText(Net.code).then(done, () => {}); } catch (e) { /* not allowed here */ }
@@ -340,8 +344,9 @@ const UI = {
     };
     if (N.state === 'in') {
       const players = [{ name: N.myName(), role: N.isHost ? 'host' : 'guest', color: NET_COLORS[N.isHost ? 0 : 1], you: true }]
-        .concat([...N.remotes.values()].map((r) => ({ name: r.name, role: r.role, color: r.color })));
-      const rows = players.map((p) => `<div class="net-player"><i style="background:${p.color}"></i><b>${E(p.name)}</b>${p.you ? '<em>you</em>' : ''}${p.role === 'host' ? '<span class="tag">Host</span>' : ''}</div>`).join('');
+        .concat([...N.remotes.values()].map((r) => ({ name: r.name, role: r.role, color: r.color, peer: r.peer })));
+      const kick = (p) => (N.isHost && !p.you && p.role !== 'host' ? `<button class="btn ghost kick" data-act="netKick" data-arg="${E(p.peer)}" title="Kick ${E(p.name)} out of the room">Kick</button>` : '');
+      const rows = players.map((p) => `<div class="net-player"><i style="background:${p.color}"></i><b>${E(p.name)}</b>${p.you ? '<em>you</em>' : ''}${p.role === 'host' ? '<span class="tag">Host</span>' : ''}${kick(p)}</div>`).join('');
       const empty = Array.from({ length: NET_MAX - players.length }, () => '<div class="net-player open"><i></i><span>Open seat</span></div>').join('');
       return {
         kicker: N.isHost ? 'YOU ARE HOSTING' : 'IN A ROOM', title: N.mode === 'shared' ? 'Shared mine' : 'Own plots',
