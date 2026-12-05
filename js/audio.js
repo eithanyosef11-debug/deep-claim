@@ -209,18 +209,18 @@ const Sfx = {
   say(text) {
     const ss = window.speechSynthesis;
     if (this.muted || !ss || typeof SpeechSynthesisUtterance === 'undefined') return;
-    const now = performance.now();
-    if (now - (this.sayT || 0) < 800) return;
+    if (ss.speaking || ss.pending) return; // let the last line finish so it can be understood
     if (!this.heVoice) {
       const vs = ss.getVoices().filter((v) => /^(he|iw)/i.test(v.lang));
-      this.heVoice = vs.find((v) => /asaf|avri|male/i.test(v.name)) || vs[0] || null;
+      this.heVoice = vs.find((v) => /online|natural/i.test(v.name)) || vs.find((v) => /asaf|avri/i.test(v.name)) || vs[0] || null;
     }
     if (!this.heVoice) return;
-    this.sayT = now;
     try {
-      ss.cancel();
-      const u = new SpeechSynthesisUtterance(text.replace(/[!?.,]/g, ' '));
-      u.voice = this.heVoice; u.lang = this.heVoice.lang; u.pitch = 0.55; u.rate = 1.2; u.volume = clamp(this.vol * 1.3, 0, 1);
+      const u = new SpeechSynthesisUtterance(text.replace(/[!?]+/g, '!').replace(/\.{2,}/g, ','));
+      u.voice = this.heVoice; u.lang = this.heVoice.lang; u.pitch = 0.9; u.rate = 0.95; u.volume = 1;
+      // the game goes quieter while he talks
+      const duck = (on) => { if (this.out && !this.muted) this.out.gain.setTargetAtTime(on ? this.vol * 0.35 : this.vol, this.ctx.currentTime, 0.08); };
+      u.onstart = () => duck(true); u.onend = u.onerror = () => duck(false);
       ss.speak(u);
     } catch (e) { /* no voice: the speech bubble still shows */ }
   },

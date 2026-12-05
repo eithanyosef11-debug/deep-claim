@@ -13,6 +13,7 @@ const Player = {
   mine: { tgt: null, phase: 0, alt: false, cool: 0, aim: Math.PI / 2, active: false },
   dmg: new Map(),
   strain: 0, blinkT: 2.5, blink: false, sweatT: 0, stepT: 0, pruneT: 0, newToolT: 0,
+  hp: PLAYER_HP, ko: 0, koLanded: false, iv: 0, bubble: null, npcLock: null,
 
   cellX() { return Math.floor(this.x / TILE); },
   cellY() { return Math.floor((this.y - 1) / TILE); },
@@ -34,6 +35,10 @@ const Player = {
       this.pruneT = 2;
       for (const [k, e] of this.dmg) if (G.clock - e.t > 10) this.dmg.delete(k);
     }
+    this.iv = Math.max(0, this.iv - dt);
+    if (!this.ko && this.hp < PLAYER_HP && G.clock - (this.hurtAt || 0) > 4) this.hp = Math.min(PLAYER_HP, this.hp + dt * 2); // heal up after a while
+    if (this.bubble && this.ko) { this.bubble.t -= dt; if (this.bubble.t <= 0) this.bubble = null; }
+    if (this.ko) { this.updateKO(dt); return; }
     if (this.inElev >= 0) { this.updateElevator(dt, busy); return; }
 
     let ax = 0;
@@ -139,7 +144,11 @@ const Player = {
     const m = Input.mouse;
     // click (or tap) a townsperson: you lock on, walk over and whack them
     const L = this.npcLock;
-    if (L && NPCs.up(L.n) && this.onSurface()) {
+    if (L && L.p && Net.canHit(L.p)) {
+      if (Math.abs(L.p.x - this.x) < npcAttack().reach && Math.abs(L.p.y - this.y) < TILE * 1.2) return { friend: L.p, tx: Math.floor(L.p.x / TILE), ty: -1 };
+      return null;
+    }
+    if (L && L.n && NPCs.up(L.n) && this.onSurface()) {
       if (Math.abs(L.n.x - this.x) < npcAttack().reach) return { npc: L.n, tx: Math.floor(L.n.x / TILE), ty: -1 };
       return null;
     }
@@ -162,15 +171,62 @@ const Player = {
   updateLock() {
     const m = Input.mouse, edge = m.down && !this._md;
     this._md = m.down;
-    if (edge && m.over && this.inElev < 0 && !this.carrying && this.onSurface()) {
-      const n = NPCs.at(m.wx, m.wy);
-      if (n) this.npcLock = { n, pending: true, fresh: true };
+    if (edge && m.over && this.inElev < 0 && !this.carrying) {
+      const f = Net.playerAt(m.wx, m.wy); // friends first: they are the better target
+      const n = f ? null : this.onSurface() ? NPCs.at(m.wx, m.wy) : null;
+      if (f) this.npcLock = { p: f, pending: true, fresh: true };
+      else if (n) this.npcLock = { n, pending: true, fresh: true };
     }
     const L = this.npcLock;
     if (!L) return 0;
-    if (!NPCs.up(L.n) || this.inElev >= 0 || this.carrying || !this.onSurface() || (!m.down && !L.pending) || Math.abs(L.n.x - this.x) > 12 * TILE) { this.npcLock = null; return 0; }
-    const d = L.n.x - this.x;
+    const tx = L.p ? L.p.x : L.n.x, ok = L.p ? Net.canHit(L.p) && Math.abs(L.p.y - this.y) < TILE * 1.2 : NPCs.up(L.n) && this.onSurface();
+    if (!ok || this.inElev >= 0 || this.carrying || (!m.down && !L.pending) || Math.abs(tx - this.x) > 12 * TILE) { this.npcLock = null; return 0; }
+    const d = tx - this.x;
     return Math.abs(d) > npcAttack().reach * 0.8 ? Math.sign(d) : 0;
+  },
+  /* a friend punched you (their hit arrives over the network) */
+  takeHit(r, dmg, dir) {
+    if (this.ko || this.iv > 0 || this.inElev >= 0 || this.carrying || !G.started) return;
+    this.hp -= dmg; this.hurtAt = G.clock;
+    const ko = this.hp <= 0;
+    Sfx.scream(false, ko); Sfx.punch(ko);
+    R.addShake(ko ? 0.35 : 0.22); R.addFlash('#ff3b3b', ko ? 0.35 : 0.2); G.hitStop = ko ? 0.13 : 0.07;
+    FX.ring(this.x - dir * 12, this.y - 44, '#ffffff', ko ? 70 : 46, 0.22, 5);
+    FX.text(this.x, this.y - 64, pick(['POW!', 'BAM!', 'WHAM!', 'BONK!']), '#ffd23f', 26, 0.9, { outline: '#3a2600', vy: -60 });
+    this.npcLock = null; this.mine.active = false; this.mine.tgt = null;
+    if (ko) {
+      this.ko = 0.001; this.koLanded = false; this.vx = dir * 720; this.vy = -820; this.grounded = false; this.koDir = dir;
+      this.bubble = { text: pick(PVP_KO), t: 1.9 };
+      FX.text(this.x, this.y - 96, 'K.O.!', '#ff5d5d', 36, 1.4, { outline: '#3a0000', vy: -40 });
+      UI.toast(`${r.name} knocked you out! You'll be back in a sec.`, 'warn');
+      Sfx.whistle();
+    } else {
+      this.vx = dir * 520; this.vy = Math.min(this.vy, -280); this.grounded = false;
+      this.bubble = { text: pick(PVP_OUCH), t: 1.5 };
+    }
+  },
+  /* knocked out: fly, bounce, lie there seeing stars, then pop back up in town */
+  updateKO(dt) {
+    this.ko += dt;
+    if (this.grounded) this.vx = approach(this.vx, 0, 1100 * dt);
+    this.vy = Math.min(this.vy + 2600 * dt, 1500);
+    const steps = Math.max(1, Math.ceil((Math.max(Math.abs(this.vx), Math.abs(this.vy)) * dt) / 16)), sdt = dt / steps, preVy = this.vy;
+    this.grounded = false;
+    for (let i = 0; i < steps; i++) { this.moveX(this.vx * sdt); this.moveY(this.vy * sdt); }
+    if (this.grounded && this.ko > 0.1 && !this.koLanded) {
+      if (preVy > 420) { this.vy = -preVy * 0.4; this.grounded = false; Sfx.boing(); FX.dust(this.x, this.y, '#c8b89a', 6, 1); }
+      else { this.koLanded = true; FX.dust(this.x, this.y, '#c8b89a', 8, 1.1); R.addShake(0.1); }
+    }
+    this.moving = 0;
+    if (this.ko > 2.8) this.respawn();
+  },
+  respawn() {
+    FX.dust(this.x, this.y - 20, '#d8d0c0', 12, 1.1);
+    this.ko = 0; this.koLanded = false; this.hp = PLAYER_HP; this.iv = 1.8; this.bubble = null;
+    this.x = -3 * TILE; this.y = 0; this.vx = 0; this.vy = 0; this.grounded = true;
+    FX.dust(this.x, this.y - 20, '#ffffff', 14, 1.2); FX.ring(this.x, this.y - 30, '#ffe45c', 60, 0.4, 4);
+    Sfx.pop();
+    this.bubble = { text: pick(['חזרתי אחי!', 'נודר נדר, אני אחזיר לך!', 'מי זה היה?!']), t: 1.9 };
   },
   /* the gangster has something to say about it */
   arsSay(ko) {
@@ -186,14 +242,14 @@ const Player = {
     if (tgt) {
       const dx = tgt.tx - this.cellX(), dy = tgt.ty - this.cellY();
       if (dx) this.facing = dx > 0 ? 1 : -1;
-      if (tgt.npc) this.facing = Math.sign(tgt.npc.x - this.x) || this.facing;
+      if (tgt.npc || tgt.friend) this.facing = Math.sign((tgt.npc || tgt.friend).x - this.x) || this.facing;
       M.aim = Math.atan2(dy, Math.abs(dx) || 0.0001);
       if (dx === 0 && dy > 0) this.x = approach(this.x, (tgt.tx + 0.5) * TILE, 160 * dt);
       M.tgt = tgt; M.active = true;
-      const atk = tgt.npc ? npcAttack() : null;
+      const atk = tgt.npc || tgt.friend ? npcAttack() : null;
       const ip = atk && atk.W ? 0.55 : IMPACT[T.kind];
       // a fresh click lands fast: skip most of the wind-up
-      if (tgt.npc && this.npcLock && this.npcLock.fresh) { this.npcLock.fresh = false; if (M.phase < ip - 0.1) M.phase = ip - 0.1; }
+      if (atk && this.npcLock && this.npcLock.fresh) { this.npcLock.fresh = false; if (M.phase < ip - 0.1) M.phase = ip - 0.1; }
       const prev = M.phase;
       M.phase += dt * (atk ? atk.rate : T.rate);
       if (prev < ip && M.phase >= ip) this.hit(tgt);
@@ -230,6 +286,12 @@ const Player = {
     return out;
   },
   hit(tgt) {
+    if (tgt.friend) {
+      const ko = Net.punch(tgt.friend, npcAttack());
+      if (this.npcLock) this.npcLock.pending = false;
+      this.arsSay(ko);
+      this.mine.cool = 0.12; return;
+    }
     if (tgt.npc) {
       const atk = npcAttack(), n0 = tgt.npc;
       NPCs.hit(n0, atk);
@@ -302,7 +364,7 @@ const Player = {
   heldWeapon() {
     const W = WEAPONS[G.weapon], tg = this.mine.tgt;
     if (!W || this.carrying) return null;
-    if (tg && tg.npc) return W;
+    if (tg && (tg.npc || tg.friend)) return W;
     if (TOOLS[G.equipped].kind === 'mech') return null; // the mech suit stays on unless you are whacking someone
     return this.mine.active && tg ? null : W; // out of the way while you dig, back in your hand after
   },
@@ -565,6 +627,8 @@ function npcHitsNeeded(n, ti = G.equipped, wi = G.weapon) {
 }
 const NPC_OUCH = ['OW!', 'AAAH!', 'Hey! Stop!', 'Not the face!', 'I have a family!', 'MY HAT!', 'I\'m telling my mom!', 'Why me?!', 'Mamaaa!', 'I just bought this shirt!', 'Call the police!', 'Ow ow ow ow!', 'Rude!', 'I didn\'t even do anything!'];
 const ARS_HIT = ['וואלה אחי!', 'יא אח שלי!', 'כפרה עליך!', 'מה אתה עושה אחי?!', 'תביא כבוד!', 'אחי, נשבע לך!', 'יאללה יאללה!', 'אין עליי אחי!', 'מה הלחץ?!', 'שמע אחי...', 'אתה יודע מי אני?!', 'סבבה אחי'];
+const PVP_OUCH = ['אחי מה אתה עושה?!', 'אאוץ׳ אחי!', 'מה הקטע?!', 'תפסיק אחי!', 'אתה מת אחי!'];
+const PVP_KO = ['אמא!!!', 'אחי למה?!', 'נודר נדר, אני חוזר!', 'רואה כוכבים אחי...'];
 const ARS_KO = ['יאללה ביי!', 'לך הביתה אחי!', 'נודר נדר, עוד אחד!', 'אמרתי לך אחי!', 'מי המלך?!', 'לילה טוב כפרה!'];
 
 const NPCs = {

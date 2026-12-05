@@ -24,7 +24,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null, kicked: [], kickedPeers: new Set(),
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null, kicked: [], kickedPeers: new Set(), phits: [], hitSeq: 0,
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -487,7 +487,7 @@ const Net = {
       facing: 1, tool: 0, walk: 0, moving: 0, inElev: -1, carry: false, rw: 'h', depth: 0,
       mine: { tgt: null, phase: 0, alt: false, cool: 0, aim: Math.PI / 2, active: false },
       owned: 1, dg: '', plots: World.buildPlots(null), cars: PLOTS.map(() => ({ y: -1, v: 0, target: null, door: 1, wheel: 0 })),
-      mc: '', machines: [], lastSeq: -1,
+      mc: '', machines: [], lastSeq: -1, hitSeen: null, ko: 0, hp: PLAYER_HP, iv: 0, wp: -1, hurtT: 0,
     };
   },
   applyPresence(r, p) {
@@ -501,6 +501,21 @@ const Net = {
     r.carry = !!p.cr;
     r.rw = typeof p.rw === 'string' ? p.rw : 'h';
     r.rx = num(p.x); r.ry = num(p.y);
+    // punches between friends: whoever got hit works out the damage, everyone sees the result
+    const ko = clamp(num(p.ko) | 0, 0, 2);
+    if (ko && !r.ko && r.vis) { FX.text(r.x, r.y - 96, 'K.O.!', '#ff5d5d', 36, 1.4, { outline: '#3a0000', vy: -40 }); Sfx.whistle(); }
+    r.ko = ko; r.hp = clamp(num(p.hp, PLAYER_HP), 0, PLAYER_HP); r.iv = p.iv ? 1 : 0; r.koDir = p.kd === 1 ? 1 : -1;
+    r.wp = Number.isInteger(p.wp) && WEAPONS[p.wp] ? p.wp : -1;
+    if (Array.isArray(p.ph)) {
+      const list = p.ph.slice(-8).filter((h) => Array.isArray(h) && h.length >= 4);
+      if (r.hitSeen === null) r.hitSeen = list.reduce((m, h) => Math.max(m, num(h[0])), 0); // old punches from before we joined
+      else for (const h of list) {
+        const sq = num(h[0]);
+        if (sq <= r.hitSeen) continue;
+        r.hitSeen = sq;
+        if (h[1] === this.me && this.me) Player.takeHit(r, clamp(num(h[2]) / 100, 0, 25), h[3] === -1 ? -1 : 1);
+      }
+    } else if (r.hitSeen === null) r.hitSeen = 0;
     if (this.mode === 'shared') {
       if (typeof p.dg === 'string' && p.dg !== r.dg) { r.dg = p.dg; World.mergeDug(World.parseDug(p.dg)); }
       if (r.role === 'host' && !this.isHost && this.stash) {
@@ -635,6 +650,8 @@ const Net = {
       x: Math.round(ref.x), y: Math.round(Player.inElev >= 0 ? (Elevators.cars[Player.inElev].y + 1) * TILE : Player.y), rw: ref.rw,
       f: Player.facing, tl: G.equipped, mn: Player.mine.active ? 1 : 0, am: Math.round(Player.mine.aim * 100) / 100,
       el: Player.inElev, cr: Player.carrying ? 1 : 0, bk: this.breaks.slice(-32),
+      ph: this.phits, hp: Math.max(0, Math.round(Player.hp * 100) / 100), ko: Player.ko ? (Player.koLanded ? 2 : 1) : 0, iv: Player.iv > 0 ? 1 : 0,
+      kd: (Player.koDir || 1) > 0 ? 1 : -1, wp: Player.heldWeapon() ? G.weapon : -1,
     };
     if (this.isHost) { st.mode = this.mode; st.kk = this.kicked; } else st.did = this.myDid();
     if (this.mode === 'shared') {
@@ -657,6 +674,35 @@ const Net = {
     if (any) this.nr.presence(patch).catch(() => {});
   },
 
+  /* a friend you can punch right now, under a point in the world */
+  canHit(r) { return this.state === 'in' && r && this.remotes.get(r.peer) === r && r.vis && !r.ko && !r.iv && r.inElev < 0 && !r.carry; },
+  playerAt(wx, wy) {
+    if (this.state !== 'in') return null;
+    let best = null, bd = 1e9;
+    for (const r of this.remotes.values()) {
+      if (!this.canHit(r)) continue;
+      const d = Math.abs(wx - r.x);
+      if (d < 42 && wy > r.y - 116 && wy < r.y + 24 && d < bd) { bd = d; best = r; }
+    }
+    return best;
+  },
+  /* you punched a friend: tell them (they work out the damage) and make it feel good right away */
+  punch(r, atk) {
+    const dir = Math.sign(r.x - Player.x) || 1, W = atk.W;
+    this.phits.push([++this.hitSeq, r.peer, Math.round(atk.dmg * 100), dir]);
+    if (this.phits.length > 6) this.phits.shift();
+    this.sendT = 0;
+    const left = r.hp - atk.dmg, ko = left <= 0;
+    r.hp = Math.max(0, left); r.hurtT = 0.35;
+    const hy = r.y - 44, ix = r.x - dir * 12;
+    Sfx.scream(false, ko); Sfx.punch(ko); if (W) Sfx.weaponHit(W.snd);
+    R.addShake(Math.max(W && W.shake ? W.shake : 0, ko ? 0.32 : 0.2)); G.hitStop = ko ? 0.13 : 0.075;
+    FX.ring(ix, hy, '#ffffff', ko ? 70 : 46, 0.22, ko ? 6 : 4); FX.sparks(ix, hy, '#fff3b0', ko ? 14 : 8, ko ? 1.3 : 0.9);
+    FX.text(r.x + rand(-10, 10), hy - 20, pick(['POW!', 'BAM!', 'WHAM!', 'SMACK!', 'BONK!']), '#ffd23f', ko ? 30 : 24, 0.9, { outline: '#3a2600', vy: -60 });
+    Touch.buzz(ko ? [30, 30, 60] : 20);
+    return ko;
+  },
+
   /* ---------------- every frame ---------------- */
   update(dt) {
     if (this.state !== 'in' || !this.nr) return;
@@ -673,6 +719,7 @@ const Net = {
       const sp = Math.abs(r.x - ox) / Math.max(dt, 1e-3);
       r.moving = damp(r.moving, Math.min(1, sp / 200), 10, dt);
       r.walk += (dt * sp) / 22;
+      r.hurtT = Math.max(0, (r.hurtT || 0) - dt);
       const M = r.mine, T = TOOLS[r.tool];
       if (M.active) { M.phase += dt * T.rate; if (M.phase >= 1) { M.phase -= 1; M.alt = !M.alt; } }
       else if (M.phase > 0) { M.phase += dt * T.rate * 1.6; if (M.phase >= 1) M.phase = 0; }
@@ -690,7 +737,7 @@ const Net = {
       if (!r.vis || !R.isVisible(r.x, r.y - 30, 120)) continue;
       // borrow the player's pose code for the friend's swing
       const sv = { mine: Player.mine, carrying: Player.carrying, eq: G.equipped, moving: Player.moving, walk: Player.walk, wp: G.weapon };
-      Player.mine = r.mine; Player.carrying = r.carry ? { state: 'carried' } : null; G.equipped = r.tool; Player.moving = r.moving; Player.walk = r.walk; G.weapon = -1;
+      Player.mine = r.mine; Player.carrying = r.carry ? { state: 'carried' } : null; G.equipped = r.tool; Player.moving = r.moving; Player.walk = r.walk; G.weapon = r.wp;
       let pose;
       try { pose = Player.pose(); } finally { Player.mine = sv.mine; Player.carrying = sv.carrying; G.equipped = sv.eq; Player.moving = sv.moving; Player.walk = sv.walk; G.weapon = sv.wp; }
       const tier = gearTier(r.tool);
@@ -704,12 +751,21 @@ const Net = {
         continue;
       }
       x.save(); x.translate(r.x, r.y);
+      if (r.hurtT > 0) x.translate((Math.random() - 0.5) * 6 * r.hurtT / 0.35, 0);
+      if (r.iv && Math.floor(t * 10) % 2) x.globalAlpha *= 0.35;
+      if (r.ko) R.koTurn(x, r.ko, 1, r.koDir, t);
       drawMiner(x, {
-        facing: r.facing, walk: r.walk, moving: r.moving, grounded: true, tier, pal, toolIdx: r.tool,
+        facing: r.facing, walk: r.walk, moving: r.ko ? 0 : r.moving, grounded: true, tier, pal, toolIdx: r.tool, weaponIdx: r.ko ? -1 : r.wp,
         armAng: pose.armAng, armExt: pose.armExt, toolRot: pose.toolRot, backAng: pose.backAng, backExt: pose.backExt,
         blink: Math.sin(t * 1.3 + r.x) > 0.985, carrying: r.carry, t, active: pose.active, swag: true,
       });
       x.restore();
+      if (r.ko === 2) R.koStars(x, r.x, r.y, r.koDir, t);
+      else if (!r.ko && r.hp < PLAYER_HP) { // health bar after a punch
+        const w = 44, X = r.x - w / 2, Y = r.y - 112;
+        x.fillStyle = 'rgba(0,0,0,0.6)'; rrect(x, X - 2, Y - 2, w + 4, 9, 4); x.fill();
+        x.fillStyle = r.hp / PLAYER_HP > 0.5 ? '#3dff7a' : r.hp / PLAYER_HP > 0.25 ? '#ffd23f' : '#ff5d5d'; rrect(x, X, Y, w * r.hp / PLAYER_HP, 5, 2.5); x.fill();
+      }
       if (r.carry) { x.save(); x.translate(r.x, r.y - 58); drawMachine(x, 0, { scale: 0.62, t, lights: 0.2, ext: 0 }); x.restore(); }
       if (r.inElev >= 0 && this.mode === 'shared') { x.strokeStyle = '#c9a227'; x.lineWidth = 4; x.strokeRect(r.x - 26, r.y - TILE + 4, 52, TILE - 4); }
       R.lights.push({ x: r.x + r.facing * 8, y: r.y - 50, r: 3.6 * TILE, i: 0.85 });

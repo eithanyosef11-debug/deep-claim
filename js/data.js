@@ -181,6 +181,7 @@ const WEAPONS = [
   { name: 'Thunder Hammer', style: 'thunder', price: 2.5e8, dmg: 20, rate: 2.0, reach: 1, swing: 'swing', snd: 'thunder', blade: '#7fb2ff', grip: '#d9b44a', glow: true, area: 2.5, shake: 0.5, desc: 'Lightning knocks out everyone around you.' },
 ];
 
+const PLAYER_HP = 9; // a friend's punches: 4 with bare hands, 3 with a shovel, fewer with a weapon
 const NPC_DEFS = [
   { id: 'merchant', name: 'Mabel', role: 'Merchant', g: 'f', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8', hairLong: '#7a3b1e',
     lines: ['Bring me rocks, I bring you riches!', 'Fresh from the ground? I pay top dollar.', 'Every pebble has a price. Usually a good one.'] },

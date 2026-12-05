@@ -1332,23 +1332,43 @@ const R = {
   },
   drawPlayer(x, t) {
     const P = Player, pose = P.pose();
-    if (TOOLS[G.equipped].kind === 'mech' && !P.carrying && P.inElev < 0 && !P.heldWeapon()) {
+    if (TOOLS[G.equipped].kind === 'mech' && !P.carrying && P.inElev < 0 && !P.heldWeapon() && !P.ko) {
       this.drawMechAt(x, t, G.equipped, P.x, P.y, P.facing, P.mine, P.moving, P.walk, P.blink);
       if (P.newToolT > 0 && Math.random() < 0.7) FX.glints(P.mechX() + rand(-120, 120), P.y - rand(20, 140), '#ffe680', 1, 30);
       return;
     }
     x.save(); x.translate(P.x, P.y);
+    if (P.iv > 0 && Math.floor(P.iv * 10) % 2) x.globalAlpha *= 0.35; // just respawned: can't be hit
+    if (P.ko) this.koTurn(x, P.koLanded ? 2 : 1, P.ko, P.koDir || -P.facing, t);
     drawMiner(x, {
       facing: P.facing, walk: P.walk, moving: P.moving, grounded: P.grounded, tier: gearTier(G.equipped), pal: arsPal(gearTier(G.equipped)), swag: true, toolIdx: G.equipped, weaponIdx: P.heldWeapon() ? G.weapon : -1,
       armAng: pose.armAng, armExt: pose.armExt, toolRot: pose.toolRot, backAng: pose.backAng, backExt: pose.backExt,
       strain: P.strain, blink: P.blink, carrying: !!P.carrying && P.carrying.state === 'carried', t, active: pose.active,
     });
     x.restore();
+    if (P.ko && P.koLanded) this.koStars(x, P.x, P.y, P.koDir || -P.facing, t);
+    else if (!P.ko && P.hp < PLAYER_HP) { // your own health after a friend's punch
+      const w = 44, X = P.x - w / 2, Y = P.y - 100, f = P.hp / PLAYER_HP;
+      x.fillStyle = 'rgba(0,0,0,0.6)'; rrect(x, X - 2, Y - 2, w + 4, 9, 4); x.fill();
+      x.fillStyle = f > 0.5 ? '#3dff7a' : f > 0.25 ? '#ffd23f' : '#ff5d5d'; rrect(x, X, Y, w * f, 5, 2.5); x.fill();
+    }
     if (P.newToolT > 0 && Math.random() < 0.5) FX.glints(P.x, P.y - 30, '#ffe680', 1, 26);
     // headlamp light
     const lr = (4.2 + 0.6 * G.up.lamp) * TILE;
     this.lights.push({ x: P.x + P.facing * 8, y: P.y - 50, r: lr, i: 1 });
     this.lights.push({ x: P.x + P.facing * TILE * 1.4, y: P.y - 34, r: lr * 0.6, i: 0.6 });
+  },
+  /* a knocked-out player: spinning in the air (1) or flat on their back (2) */
+  koTurn(x, st, ko, dir, t) {
+    if (st === 1) { x.translate(0, -30); x.rotate(dir * t * 14); x.translate(0, 30); }
+    else { x.translate(0, -4); x.rotate(dir * Math.PI / 2); }
+  },
+  koStars(x, px, py, dir, t) {
+    for (let i = 0; i < 3; i++) {
+      const a = t * 5 + (i * TAU) / 3;
+      x.fillStyle = i % 2 ? '#ffffff' : '#ffd23f';
+      star(x, px + dir * 46 + Math.cos(a) * 16, py - 32 + Math.sin(a) * 5, 5, 2.2);
+    }
   },
   /* a whacked townsperson: shakes when hit, falls over when knocked out, stars spin over their head */
   npcPose(x, n, t, fn) {
