@@ -345,7 +345,8 @@ const Game = {
       return;
     }
     G.slowmo = Math.max(0, G.slowmo - raw);
-    const dt = raw * (G.slowmo > 0 ? 0.3 : 1);
+    G.hitStop = Math.max(0, (G.hitStop || 0) - raw);
+    const dt = raw * (G.slowmo > 0 ? 0.3 : 1) * (G.hitStop > 0 ? 0.06 : 1);
     G.clock += dt; G.stats.playTime += raw;
     G.time = (G.time + raw / DAY_LENGTH) % 1;
     for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= raw; if (tm.t <= 0) { this.timers.splice(i, 1); tm.fn(); } }

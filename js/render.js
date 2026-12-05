@@ -1339,9 +1339,9 @@ const R = {
     }
     x.save(); x.translate(P.x, P.y);
     drawMiner(x, {
-      facing: P.facing, walk: P.walk, moving: P.moving, grounded: P.grounded, tier: gearTier(G.equipped), toolIdx: G.equipped, weaponIdx: P.heldWeapon() ? G.weapon : -1,
+      facing: P.facing, walk: P.walk, moving: P.moving, grounded: P.grounded, tier: gearTier(G.equipped), pal: arsPal(gearTier(G.equipped)), swag: true, toolIdx: G.equipped, weaponIdx: P.heldWeapon() ? G.weapon : -1,
       armAng: pose.armAng, armExt: pose.armExt, toolRot: pose.toolRot, backAng: pose.backAng, backExt: pose.backExt,
-      strain: P.strain, blink: P.blink, carrying: !!P.carrying && P.carrying.state === 'carried', t, active: pose.active, lamp: true,
+      strain: P.strain, blink: P.blink, carrying: !!P.carrying && P.carrying.state === 'carried', t, active: pose.active,
     });
     x.restore();
     if (P.newToolT > 0 && Math.random() < 0.5) FX.glints(P.x, P.y - 30, '#ffe680', 1, 26);
@@ -1355,7 +1355,8 @@ const R = {
     if (n.gone) return;
     x.save();
     if (n.hurtT > 0) x.translate((Math.random() - 0.5) * 6 * n.hurtT / 0.35, 0);
-    if (n.ko) {
+    if (n.ko && n.air) { x.translate(0, -30); x.rotate(n.spin); x.translate(0, 30); } // flying!
+    else if (n.ko) {
       const k = Ease.outCubic(clamp(n.ko / 0.45, 0, 1)), fade = clamp((2.2 - n.ko) / 0.35, 0, 1);
       x.globalAlpha *= fade;
       x.translate(0, -k * 4);
@@ -1363,7 +1364,7 @@ const R = {
     }
     fn();
     x.restore();
-    if (n.ko && n.ko < 2.2) {
+    if (n.ko && !n.air && n.ko < 2.2) {
       const k = clamp(n.ko / 0.45, 0, 1), hx = -n.facing * 46 * k, hy = -60 * (1 - k) - 18 * k;
       for (let i = 0; i < 3; i++) {
         const a = t * 5 + (i * TAU) / 3;
@@ -1518,6 +1519,8 @@ const R = {
       const bx = n.x, by = n.y - (n.d.id === 'merchant' ? 92 : 72);
       this.bubble(x, bx, by, n.bubble.text, Math.min(1, (4.5 - n.bubble.t) * 6, n.bubble.t * 3));
     }
+    const pb = Player.bubble;
+    if (pb && Player.inElev < 0) this.bubble(x, Player.x, Player.y - 74, pb.text, Math.min(1, (1.9 - pb.t) * 8, pb.t * 4), true);
     const it = Game.interaction;
     if (it && it.wx !== undefined) {
       const bob = Math.sin(t * 5) * 4;
@@ -1528,15 +1531,16 @@ const R = {
       this.text(x, Touch.on ? 'TAP' : 'E', X, Y - 1, Touch.on ? 15 : 18, '#1b1f26');
     }
   },
-  bubble(x, bx, by, text, a) {
+  bubble(x, bx, by, text, a, loud = false) {
     x.save(); x.globalAlpha = clamp(a, 0, 1);
-    x.font = "800 13px Nunito, 'Segoe UI', sans-serif";
+    x.font = loud ? "900 16px Nunito, 'Segoe UI', Arial, sans-serif" : "800 13px Nunito, 'Segoe UI', sans-serif";
+    if (/[\u0590-\u05FF]/.test(text)) x.direction = 'rtl'; // Hebrew reads right to left
     const words = text.split(' '), lines = [];
     let cur = '';
     for (const w of words) { const tst = cur ? cur + ' ' + w : w; if (x.measureText(tst).width > 190 && cur) { lines.push(cur); cur = w; } else cur = tst; }
     lines.push(cur);
     const w = Math.max(...lines.map((l) => x.measureText(l).width)) + 22, h = lines.length * 17 + 14;
-    rrect(x, bx - w / 2, by - h, w, h, 10); x.fillStyle = '#fbf8f1'; x.fill();
+    rrect(x, bx - w / 2, by - h, w, h, 10); x.fillStyle = loud ? '#ffe45c' : '#fbf8f1'; x.fill();
     x.beginPath(); x.moveTo(bx - 8, by - 1); x.lineTo(bx, by + 10); x.lineTo(bx + 8, by - 1); x.fill();
     x.strokeStyle = '#2b2f36'; x.lineWidth = 2; rrect(x, bx - w / 2, by - h, w, h, 10); x.stroke();
     x.fillStyle = '#1b1f26'; x.textAlign = 'center'; x.textBaseline = 'middle';

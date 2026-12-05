@@ -182,7 +182,7 @@ const WEAPONS = [
 ];
 
 const NPC_DEFS = [
-  { id: 'merchant', name: 'Mabel', role: 'Merchant', g: 'f', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8',
+  { id: 'merchant', name: 'Mabel', role: 'Merchant', g: 'f', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8', hairLong: '#7a3b1e',
     lines: ['Bring me rocks, I bring you riches!', 'Fresh from the ground? I pay top dollar.', 'Every pebble has a price. Usually a good one.'] },
   { id: 'smith', name: 'Bruno', role: 'Blacksmith', g: 'm', x: -14.2, fixed: true, skin: '#c68642', shirt: '#5a3b2e', pants: '#2c2c34', hat: 'none', apron: '#3d2a20', beard: '#2b1d14',
     lines: ['Steel sings when it bites stone.', 'Hands are for holding tools, kid.', 'Each tool I forge doubles what you can do.'] },
@@ -193,6 +193,12 @@ const NPC_DEFS = [
   { id: 'armorer', name: 'Rex', role: 'Weapon Smith', g: 'm', x: -40.3, fixed: true, skin: '#d29b6c', shirt: '#3a2328', pants: '#24262c', hat: 'bandana', hatColor: '#2b2f36', apron: '#5a3b2e', beard: '#6b3a1e',
     lines: ['Sharp blades, fair prices.', 'Careful where you swing that.', 'The Thunder Hammer? Not for beginners.'] },
   { id: 'sal', name: 'Old Sal', role: 'Retired Miner', g: 'm', range: [-38, -3], skin: '#e0ac69', shirt: '#7a4a2a', pants: '#3b4a6b', hat: 'cap', hatColor: '#4a6b3b', beard: '#d8d8d8' },
-  { id: 'pip', name: 'Pip', role: 'Apprentice', g: 'f', range: [-30, -4], skin: '#ffdbac', shirt: '#e8562a', pants: '#2f3a52', hat: 'hardhat', hatColor: '#f2d23c' },
+  { id: 'pip', name: 'Pip', role: 'Apprentice', g: 'f', range: [-30, -4], skin: '#ffdbac', shirt: '#e8562a', pants: '#2f3a52', hat: 'hardhat', hatColor: '#f2d23c', pony: '#c0582a' },
+  { id: 'lily', name: 'Lily', role: 'Florist', g: 'f', range: [-44, -6], skin: '#ffdbac', shirt: '#ff7eb6', pants: '#f7c8dc', dress: '#ff4f9a', hat: 'none', hair: '#f2c94c', hairLong: '#f2c94c',
+    lines: ['Flowers for the miner? No? Rude.', 'Watch the tulips!', 'You smell like rocks.'] },
+  { id: 'noa', name: 'Noa', role: 'Tourist', g: 'f', range: [-28, -3], skin: '#c68642', shirt: '#ffd23f', pants: '#2f3a52', hat: 'cap', hatColor: '#ff5d5d', pony: '#2b1d14',
+    lines: ['Is this the famous mine? I want a selfie!', 'Five stars. Would get lost again.', 'Do you take credit cards?'] },
+  { id: 'maya', name: 'Maya', role: 'Geologist', g: 'f', range: [-46, -12], skin: '#e0ac69', shirt: '#8b5cf6', pants: '#2a2f3a', dress: '#6d3fd6', hat: 'none', hair: '#4a2414', hairLong: '#4a2414', glasses: true,
+    lines: ['That rock is older than your grandma.', 'Ooh, a quartz! Sorry, a pebble.', 'Mind the layers, please.'] },
   { id: 'rocco', name: 'Rocco', role: 'Surveyor', g: 'm', range: [-13, -2], skin: '#a86b3c', shirt: '#3f8f8a', pants: '#3a3226', hat: 'cap', hatColor: '#2b2f36' },
 ];

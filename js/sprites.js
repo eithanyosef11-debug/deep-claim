@@ -884,6 +884,12 @@ const MINER_PAL = [
   { skin: '#f1c27d', shirt: '#20242e', pants: '#1a1d25', suit: '#62f0ff', boots: '#111318', glove: '#2a2f3a', hat: 'visor', hatColor: '#2a2f3a', belt: '#62f0ff' },
 ];
 
+/* the player's look: all-black gangster outfit, black cap, gold chain, shades, white sneakers */
+function arsPal(tier = 0, cap) {
+  const skin = (MINER_PAL[tier] || MINER_PAL[0]).skin;
+  return { skin, shirt: '#1a1a1f', pants: '#111115', boots: '#f2f2f2', glove: skin, hat: 'snap', hatColor: cap || '#0d0d10', belt: '#0d0d10', ars: true };
+}
+
 function drawLimb(x, X, Y, ang, len, w, col, endCol, endR) {
   x.save(); x.translate(X, Y); x.rotate(ang);
   x.strokeStyle = shade(col, -0.35); x.lineWidth = w + 1.6; x.lineCap = 'round';
@@ -903,10 +909,14 @@ function drawMiner(x, s) {
   x.save();
   x.scale(s.facing || 1, 1);
   let bob = 0;
-  if (s.moving > 0.1 && s.grounded !== false) bob = -Math.abs(Math.sin(s.walk)) * 2.2;
+  if (s.moving > 0.1 && s.grounded !== false) bob = -Math.abs(Math.sin(s.walk)) * (s.swag ? 3.8 : 2.2);
+  else if (s.swag) bob = -Math.abs(Math.sin((s.t || 0) * 3.4)) * 1.3; // nodding to the beat
   const sh = s.strain > 0.2 ? (Math.random() - 0.5) * s.strain * 2.4 : 0;
   x.translate(sh, bob + (s.strain > 0.5 ? 1.5 : 0));
-  const sw = Math.sin(s.walk || 0) * 0.75 * (s.moving || 0);
+  // gangster walk: lean back, rock side to side
+  if (s.swag) x.rotate(-0.1 * (s.moving || 0) + Math.sin((s.walk || 0) * 0.5) * 0.07 * (s.moving || 0));
+  const sw = Math.sin(s.walk || 0) * (s.swag ? 0.9 : 0.75) * (s.moving || 0);
+  if (s.swag && !s.carrying && s.backAng === undefined) s = { ...s, backAng: 1.3 + Math.sin(s.walk || 0) * 0.95 * (s.moving || 0) };
 
   // legs (back then front)
   const legW = 5 * bulk;
@@ -934,10 +944,29 @@ function drawMiner(x, s) {
   if (pal.suit) { x.strokeStyle = pal.suit; x.lineWidth = 1.4; x.shadowColor = pal.suit; x.shadowBlur = 4; x.beginPath(); x.moveTo(-tw / 2 + 3, -36); x.lineTo(-2, -27); x.lineTo(-2, -18); x.moveTo(tw / 2 - 3, -36); x.lineTo(2, -27); x.stroke(); x.shadowBlur = 0; circle(x, 0, -30, 2.2); x.fillStyle = pal.suit; x.fill(); }
   if (pal.apron) { x.fillStyle = pal.apron; x.fillRect(-tw / 2 + 2, -31, tw - 4, 16); }
   x.restore();
-  x.fillStyle = pal.belt; x.fillRect(-tw / 2, -20, tw, 3); x.fillStyle = '#d9b44a'; x.fillRect(-1.5, -20, 3, 3);
+  if (pal.dress) {
+    poly(x, [[-tw / 2 + 0.5, -22], [tw / 2 - 0.5, -22], [tw / 2 + 5, -7], [-tw / 2 - 5, -7]]);
+    x.fillStyle = pal.dress; x.fill(); x.strokeStyle = shade(pal.dress, -0.25); x.lineWidth = 1; x.stroke();
+    x.fillStyle = shade(pal.dress, 0.25); x.fillRect(-tw / 2 - 4, -10, tw + 8, 2);
+  } else { x.fillStyle = pal.belt; x.fillRect(-tw / 2, -20, tw, 3); x.fillStyle = '#d9b44a'; x.fillRect(-1.5, -20, 3, 3); }
+  if (pal.ars) { // gold chain with a big medallion
+    x.strokeStyle = '#f5c542'; x.lineWidth = 2.2; x.beginPath(); x.moveTo(-5, -37); x.quadraticCurveTo(0.5, -26, 6, -37); x.stroke();
+    x.strokeStyle = '#b8862a'; x.lineWidth = 0.8; x.setLineDash([1.5, 1.5]); x.beginPath(); x.moveTo(-5, -37); x.quadraticCurveTo(0.5, -26, 6, -37); x.stroke(); x.setLineDash([]);
+    circle(x, 0.5, -30, 3); x.fillStyle = '#ffd84a'; x.fill(); x.strokeStyle = '#a0741e'; x.lineWidth = 0.8; x.stroke();
+    x.fillStyle = '#a0741e'; x.font = "900 4px sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 0.5, -29.8);
+    if (Math.sin((s.t || 0) * 2.3) > 0.97) { x.fillStyle = '#fff'; star(x, 2.2, -31.5, 2.6, 0.8); }
+  }
 
   // head
   const hy = -45.5;
+  if (pal.hairLong) { // long hair hanging behind
+    x.fillStyle = pal.hairLong; x.beginPath(); x.moveTo(-6, hy - 6); x.quadraticCurveTo(-14, hy + 4, -10, hy + 17); x.lineTo(-1, hy + 14); x.lineTo(1, hy - 4); x.closePath(); x.fill();
+  }
+  if (pal.pony) { // ponytail that bounces
+    x.save(); x.translate(-7, hy - 3); x.rotate(0.5 + Math.sin((s.walk || 0) * 2) * 0.25 * (s.moving || 0) + Math.sin((s.t || 0) * 2) * 0.06);
+    x.fillStyle = pal.pony; x.beginPath(); x.ellipse(-2, 7, 3.4, 8, 0.2, 0, TAU); x.fill();
+    x.fillStyle = '#ff5d9e'; circle(x, 0, 0, 1.8); x.fill(); x.restore();
+  }
   x.fillStyle = pal.skin; circle(x, 0.5, hy, 8.6); x.fill();
   x.strokeStyle = shade(pal.skin, -0.3); x.lineWidth = 1; x.stroke();
   if (s.strain > 0.35) { x.fillStyle = `rgba(255,60,40,${(s.strain - 0.35) * 0.45})`; circle(x, 0.5, hy, 8.6); x.fill(); }
@@ -949,13 +978,25 @@ function drawMiner(x, s) {
   else if (s.strain > 0.5) { x.fillRect(2.2, hy - 1.6, 3.6, 1.4); }
   else { circle(x, 4, hy - 1, 1.5); x.fill(); x.fillStyle = '#fff'; circle(x, 4.5, hy - 1.5, 0.5); x.fill(); }
   if (pal.glasses) { x.strokeStyle = '#222'; x.lineWidth = 1; circle(x, 4, hy - 1, 2.6); x.stroke(); }
+  if (pal.lashes && !s.blink) { x.strokeStyle = '#1b1b22'; x.lineWidth = 0.9; x.beginPath(); x.moveTo(5.3, hy - 2.2); x.lineTo(7, hy - 3.2); x.stroke(); }
+  if (pal.lashes) { x.fillStyle = 'rgba(255,110,140,0.35)'; circle(x, 3.2, hy + 2.4, 2); x.fill(); }
+  if (pal.ars) {
+    x.fillStyle = 'rgba(40,25,15,0.28)'; x.beginPath(); x.arc(1.5, hy + 2, 7.4, 0.1, Math.PI - 0.9); x.fill(); // stubble
+    rrect(x, 0.5, hy - 3.2, 8.6, 3.8, 1.6); x.fillStyle = '#0b0b0e'; x.fill(); // shades
+    x.fillStyle = '#0b0b0e'; x.fillRect(-6, hy - 2.6, 7, 1.1);
+    x.fillStyle = 'rgba(255,255,255,0.7)'; x.fillRect(5.5, hy - 2.6, 2, 0.9);
+  }
   // brow
   x.strokeStyle = '#2a1d14'; x.lineWidth = 1.2; x.beginPath();
   if (s.strain > 0.3) { x.moveTo(1.8, hy - 5.2); x.lineTo(6, hy - 3.6); } else { x.moveTo(2, hy - 4.4); x.lineTo(6, hy - 4.6); }
   x.stroke();
   // mouth
   if (s.strain > 0.4) { x.fillStyle = '#fff'; x.fillRect(3, hy + 3, 4.5, 2.2); x.strokeStyle = '#3a1f1f'; x.lineWidth = 0.7; x.strokeRect(3, hy + 3, 4.5, 2.2); x.beginPath(); x.moveTo(3, hy + 4.1); x.lineTo(7.5, hy + 4.1); x.stroke(); }
-  else { x.strokeStyle = '#7a3b2b'; x.lineWidth = 1.1; x.beginPath(); x.arc(4.6, hy + 2.6, 2, 0.2, Math.PI - 0.6); x.stroke(); }
+  else if (pal.ars) { // smirk and a toothpick
+    x.strokeStyle = '#5a2b20'; x.lineWidth = 1.1; x.beginPath(); x.moveTo(3, hy + 4); x.quadraticCurveTo(5.5, hy + 4.6, 7.4, hy + 2.8); x.stroke();
+    x.strokeStyle = '#e8d3a0'; x.lineWidth = 0.9; x.beginPath(); x.moveTo(6.5, hy + 3.6); x.lineTo(11.5, hy + 1.6 + Math.sin((s.t || 0) * 3) * 0.6); x.stroke();
+  }
+  else { x.strokeStyle = pal.lashes ? '#d6456b' : '#7a3b2b'; x.lineWidth = pal.lashes ? 1.4 : 1.1; x.beginPath(); x.arc(4.6, hy + 2.6, 2, 0.2, Math.PI - 0.6); x.stroke(); }
   if (pal.goggles) { x.fillStyle = '#2b2f36'; x.fillRect(-7, hy - 7, 14, 2); rrect(x, 1.5, hy - 8, 7, 4.5, 2); x.fillStyle = '#7fd1ff'; x.fill(); x.strokeStyle = '#1b1d22'; x.stroke(); }
 
   // headgear
@@ -975,6 +1016,12 @@ function drawMiner(x, s) {
     case 'visor':
       x.fillStyle = hc; x.beginPath(); x.arc(0.5, hy - 0.5, 10.8, Math.PI * 0.9, Math.PI * 2.25); x.fill();
       rrect(x, -1, hy - 4.5, 11.5, 6, 3); x.fillStyle = pal.suit || '#62f0ff'; x.shadowColor = x.fillStyle; x.shadowBlur = 8; x.fill(); x.shadowBlur = 0;
+      break;
+    case 'snap': // flat-brim snapback
+      x.fillStyle = hc; x.beginPath(); x.arc(0.5, hy - 2.2, 9.2, Math.PI, 0); x.fill();
+      x.fillStyle = shade(hc, 0.18); x.fillRect(-8.6, hy - 3.6, 18.2, 1.6);
+      x.fillStyle = shade(hc, -0.25); x.fillRect(2, hy - 3.6, 13, 2.2);
+      x.fillStyle = '#f5c542'; circle(x, 3.5, hy - 7, 1.5); x.fill();
       break;
     case 'bandana':
       x.fillStyle = hc; x.beginPath(); x.arc(0.5, hy - 2, 9, Math.PI, 0); x.fill();

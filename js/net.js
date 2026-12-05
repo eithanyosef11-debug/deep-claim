@@ -689,12 +689,12 @@ const Net = {
     for (const r of this.remotes.values()) {
       if (!r.vis || !R.isVisible(r.x, r.y - 30, 120)) continue;
       // borrow the player's pose code for the friend's swing
-      const sv = { mine: Player.mine, carrying: Player.carrying, eq: G.equipped, moving: Player.moving, walk: Player.walk };
-      Player.mine = r.mine; Player.carrying = r.carry ? { state: 'carried' } : null; G.equipped = r.tool; Player.moving = r.moving; Player.walk = r.walk;
+      const sv = { mine: Player.mine, carrying: Player.carrying, eq: G.equipped, moving: Player.moving, walk: Player.walk, wp: G.weapon };
+      Player.mine = r.mine; Player.carrying = r.carry ? { state: 'carried' } : null; G.equipped = r.tool; Player.moving = r.moving; Player.walk = r.walk; G.weapon = -1;
       let pose;
-      try { pose = Player.pose(); } finally { Player.mine = sv.mine; Player.carrying = sv.carrying; G.equipped = sv.eq; Player.moving = sv.moving; Player.walk = sv.walk; }
+      try { pose = Player.pose(); } finally { Player.mine = sv.mine; Player.carrying = sv.carrying; G.equipped = sv.eq; Player.moving = sv.moving; Player.walk = sv.walk; G.weapon = sv.wp; }
       const tier = gearTier(r.tool);
-      const pal = Object.assign({}, MINER_PAL[tier], { shirt: r.color, hatColor: shade(r.color, -0.15) });
+      const pal = arsPal(tier, r.color); // everyone dresses the part; the cap shows who is who
       if (r.inElev >= 0 && this.mode === 'shared') {
         // a little cage so it reads as riding an elevator
         x.fillStyle = 'rgba(43,50,64,0.85)'; x.fillRect(r.x - 26, r.y - TILE + 4, 52, TILE - 4);
@@ -707,7 +707,7 @@ const Net = {
       drawMiner(x, {
         facing: r.facing, walk: r.walk, moving: r.moving, grounded: true, tier, pal, toolIdx: r.tool,
         armAng: pose.armAng, armExt: pose.armExt, toolRot: pose.toolRot, backAng: pose.backAng, backExt: pose.backExt,
-        blink: Math.sin(t * 1.3 + r.x) > 0.985, carrying: r.carry, t, active: pose.active, lamp: true,
+        blink: Math.sin(t * 1.3 + r.x) > 0.985, carrying: r.carry, t, active: pose.active, swag: true,
       });
       x.restore();
       if (r.carry) { x.save(); x.translate(r.x, r.y - 58); drawMachine(x, 0, { scale: 0.62, t, lights: 0.2, ext: 0 }); x.restore(); }

@@ -38,6 +38,9 @@ const Player = {
 
     let ax = 0;
     if (!busy) { if (Input.held('left')) ax -= 1; if (Input.held('right')) ax += 1; }
+    if (this.bubble) { this.bubble.t -= dt; if (this.bubble.t <= 0) this.bubble = null; }
+    const chase = busy ? 0 : this.updateLock();
+    if (chase && ax === 0) ax = chase; // walk over to whoever you clicked
     const sprint = Input.held('sprint');
     const spd = 250 * (1 + 0.07 * G.up.boots) * (sprint ? 1.5 : 1) * (this.carrying ? 0.72 : 1);
     this.vx = approach(this.vx, ax * spd, (this.grounded ? 2600 : 1500) * dt);
@@ -134,10 +137,11 @@ const Player = {
     }
     const pcx = this.cellX(), pcy = this.cellY();
     const m = Input.mouse;
-    // click (or tap) a townsperson next to you to whack them
-    if (m.down && m.over && this.onSurface()) {
-      const n = NPCs.at(m.wx, m.wy);
-      if (n && Math.abs(n.x - this.x) < npcAttack().reach) return { npc: n, tx: Math.floor(n.x / TILE), ty: -1 };
+    // click (or tap) a townsperson: you lock on, walk over and whack them
+    const L = this.npcLock;
+    if (L && NPCs.up(L.n) && this.onSurface()) {
+      if (Math.abs(L.n.x - this.x) < npcAttack().reach) return { npc: L.n, tx: Math.floor(L.n.x / TILE), ty: -1 };
+      return null;
     }
     if (m.down && m.over) {
       const mx = Math.floor(m.wx / TILE), my = Math.floor(m.wy / TILE);
@@ -153,6 +157,28 @@ const Player = {
     if (Input.held('up') && World.isMinable(pcx, pcy - 1, owned)) return { tx: pcx, ty: pcy - 1 };
     return null;
   },
+  /* who you are punching: set when you click near someone, kept while the button is held,
+     and kept after a quick click until that one punch has landed */
+  updateLock() {
+    const m = Input.mouse, edge = m.down && !this._md;
+    this._md = m.down;
+    if (edge && m.over && this.inElev < 0 && !this.carrying && this.onSurface()) {
+      const n = NPCs.at(m.wx, m.wy);
+      if (n) this.npcLock = { n, pending: true, fresh: true };
+    }
+    const L = this.npcLock;
+    if (!L) return 0;
+    if (!NPCs.up(L.n) || this.inElev >= 0 || this.carrying || !this.onSurface() || (!m.down && !L.pending) || Math.abs(L.n.x - this.x) > 12 * TILE) { this.npcLock = null; return 0; }
+    const d = L.n.x - this.x;
+    return Math.abs(d) > npcAttack().reach * 0.8 ? Math.sign(d) : 0;
+  },
+  /* the gangster has something to say about it */
+  arsSay(ko) {
+    if (!ko && this.bubble && this.bubble.t > 1.15) return; // let the last one be read
+    const text = ko ? pick(ARS_KO) : Math.random() < 0.5 ? 'נודר נדר!' : pick(ARS_HIT);
+    this.bubble = { text, t: 1.9 };
+    Sfx.say(text);
+  },
   updateMining(dt, busy) {
     const M = this.mine, T = TOOLS[G.equipped];
     M.cool = Math.max(0, M.cool - dt);
@@ -165,7 +191,10 @@ const Player = {
       if (dx === 0 && dy > 0) this.x = approach(this.x, (tgt.tx + 0.5) * TILE, 160 * dt);
       M.tgt = tgt; M.active = true;
       const atk = tgt.npc ? npcAttack() : null;
-      const ip = atk && atk.W ? 0.55 : IMPACT[T.kind], prev = M.phase;
+      const ip = atk && atk.W ? 0.55 : IMPACT[T.kind];
+      // a fresh click lands fast: skip most of the wind-up
+      if (tgt.npc && this.npcLock && this.npcLock.fresh) { this.npcLock.fresh = false; if (M.phase < ip - 0.1) M.phase = ip - 0.1; }
+      const prev = M.phase;
       M.phase += dt * (atk ? atk.rate : T.rate);
       if (prev < ip && M.phase >= ip) this.hit(tgt);
       if (M.phase >= 1) { M.phase -= 1; M.alt = !M.alt; }
@@ -202,8 +231,10 @@ const Player = {
   },
   hit(tgt) {
     if (tgt.npc) {
-      const atk = npcAttack();
-      NPCs.hit(tgt.npc, atk);
+      const atk = npcAttack(), n0 = tgt.npc;
+      NPCs.hit(n0, atk);
+      if (this.npcLock) this.npcLock.pending = false;
+      this.arsSay(!!n0.ko);
       // the Thunder Hammer knocks out everyone around the one you hit
       if (atk.W && atk.W.area) for (const n of NPCs.list) if (n !== tgt.npc && NPCs.up(n) && Math.abs(n.x - tgt.npc.x) < atk.W.area * TILE) NPCs.hit(n, atk, true);
       this.mine.cool = 0.12; return;
@@ -268,7 +299,13 @@ const Player = {
 
   /* pose used by the renderer */
   /* the weapon in your hand while you are whacking someone (null: you use your tool) */
-  heldWeapon() { return G.weapon >= 0 && this.mine.tgt && this.mine.tgt.npc ? WEAPONS[G.weapon] : null; },
+  heldWeapon() {
+    const W = WEAPONS[G.weapon], tg = this.mine.tgt;
+    if (!W || this.carrying) return null;
+    if (tg && tg.npc) return W;
+    if (TOOLS[G.equipped].kind === 'mech') return null; // the mech suit stays on unless you are whacking someone
+    return this.mine.active && tg ? null : W; // out of the way while you dig, back in your hand after
+  },
   pose() {
     const M = this.mine, T = TOOLS[G.equipped], Wp = this.heldWeapon(), k = Wp ? (Wp.swing === 'stab' ? 'shovel' : 'pick') : T.kind, ph = M.phase, aim = M.aim;
     const s = { armAng: 1.15, armExt: 1, toolRot: -1.35, backAng: undefined, backExt: 1, active: M.active };
@@ -526,7 +563,9 @@ function npcAttack(ti = G.equipped, wi = G.weapon) {
 function npcHitsNeeded(n, ti = G.equipped, wi = G.weapon) {
   return Math.max(1, Math.ceil(NPC_HP[n.d.g === 'f' ? 'f' : 'm'] / npcAttack(ti, wi).dmg - 1e-9));
 }
-const NPC_OUCH = ['OW!', 'AAAH!', 'Hey! Stop!', 'Ouch!', 'What was that for?!', 'HELP!'];
+const NPC_OUCH = ['OW!', 'AAAH!', 'Hey! Stop!', 'Not the face!', 'I have a family!', 'MY HAT!', 'I\'m telling my mom!', 'Why me?!', 'Mamaaa!', 'I just bought this shirt!', 'Call the police!', 'Ow ow ow ow!', 'Rude!', 'I didn\'t even do anything!'];
+const ARS_HIT = ['וואלה אחי!', 'יא אח שלי!', 'כפרה עליך!', 'מה אתה עושה אחי?!', 'תביא כבוד!', 'אחי, נשבע לך!', 'יאללה יאללה!', 'אין עליי אחי!', 'מה הלחץ?!', 'שמע אחי...', 'אתה יודע מי אני?!', 'סבבה אחי'];
+const ARS_KO = ['יאללה ביי!', 'לך הביתה אחי!', 'נודר נדר, עוד אחד!', 'אמרתי לך אחי!', 'מי המלך?!', 'לילה טוב כפרה!'];
 
 const NPCs = {
   list: [], dog: null,
@@ -536,7 +575,8 @@ const NPCs = {
       d, x: this.npcStart(d), y: 0, facing: d.fixed ? 1 : pick([-1, 1]),
       walk: 0, moving: 0, target: null, timer: rand(1, 4), bubble: null, act: rand(0, 1), t: rand(0, 10),
       hits: 0, hitT: 0, hurtT: 0, ko: 0, gone: false, flee: 0,
-      pal: { skin: d.skin, shirt: d.shirt, pants: d.pants, boots: '#2b211a', glove: d.skin, hat: d.hat || 'none', hatColor: d.hatColor, belt: '#3a2a1a', apron: d.apron, beard: d.beard, hair: d.hair, glasses: d.glasses },
+      pal: { skin: d.skin, shirt: d.shirt, pants: d.pants, boots: '#2b211a', glove: d.skin, hat: d.hat || 'none', hatColor: d.hatColor, belt: '#3a2a1a', apron: d.apron, beard: d.beard, hair: d.hair, glasses: d.glasses, hairLong: d.hairLong, pony: d.pony, dress: d.dress, lashes: d.g === 'f' },
+      kb: 0, air: false, vx: 0, vy: 0, spin: 0, spinV: 0,
     }));
     this.dog = { x: -5 * TILE, y: 0, facing: 1, walk: 0, moving: 0, target: null, timer: 2, t: 0 };
   },
@@ -548,9 +588,9 @@ const NPCs = {
     let best = null, bd = 1e9;
     for (const n of this.list) {
       if (!this.up(n)) continue;
-      const top = n.d.id === 'merchant' ? -104 : -64, bot = n.d.id === 'merchant' ? -40 : 4;
+      const top = n.d.id === 'merchant' ? -128 : -116, bot = n.d.id === 'merchant' ? -24 : 24;
       const d = Math.abs(wx - n.x);
-      if (d < 22 && wy > top && wy < bot && d < bd) { bd = d; best = n; }
+      if (d < 42 && wy > n.y + top && wy < n.y + bot && d < bd) { bd = d; best = n; }
     }
     return best;
   },
@@ -563,35 +603,50 @@ const NPCs = {
     n.facing = Math.sign(Player.x - n.x) || 1;
     const hx = n.x, hy = n.y - (n.d.id === 'merchant' ? 84 : 44);
     const ko = n.hits >= need;
+    const away = Math.sign(n.x - Player.x) || 1;
     if (quiet) { // caught in the blast: the main hit already made the noise and the words
       FX.sparks(hx, hy, '#bcd8ff', 8, 0.6);
-      if (ko) { n.ko = 0.001; n.bubble = null; n.target = null; n.moving = 0; }
+      if (ko) { n.ko = 0.001; n.bubble = null; n.target = null; n.moving = 0; this.launch(n, away, 1.1); }
       return;
     }
     Sfx.scream(n.d.g === 'f', ko);
-    if (W) Sfx.weaponHit(W.snd); else Sfx.thump();
-    R.addShake(W && W.shake ? W.shake : 0.12);
+    Sfx.punch(ko);
+    if (W) Sfx.weaponHit(W.snd);
+    R.addShake(Math.max(W && W.shake ? W.shake : 0, ko ? 0.32 : 0.2));
+    G.hitStop = ko ? 0.13 : 0.075; // a tiny freeze sells the hit
+    const ix = n.x - away * 12;
+    FX.ring(ix, hy, '#ffffff', ko ? 70 : 46, 0.22, ko ? 6 : 4);
+    FX.sparks(ix, hy, '#fff3b0', ko ? 14 : 8, ko ? 1.3 : 0.9);
     const words = W ? { slash: ['SLASH!', 'SWISH!', 'SHING!'], bong: ['BONG!', 'CLANG!'], crack: ['CRACK!', 'SMASH!', 'WHAM!'], chop: ['CHOP!', 'THWACK!'], zap: ['VZZT!', 'ZAP!'], thunder: ['KA-BOOM!', 'CRACKLE!'] }[W.snd] : ['BONK!', 'WHACK!', 'POW!', 'THUD!'];
-    FX.text(hx, hy - 20, pick(words), W && W.glow ? W.blade : '#ffd23f', 20, 0.9, { outline: '#3a2600', vy: -50 });
+    FX.text(hx + rand(-10, 10), hy - 20, pick(words), W && W.glow ? W.blade : '#ffd23f', ko ? 30 : 24, 0.9, { outline: '#3a2600', vy: -60 });
     if (W && W.snd === 'thunder') { R.addFlash('#bcd8ff', 0.35); FX.sparks(hx, hy, '#bcd8ff', 16, 1); }
     else if (W && W.glow) FX.sparks(hx, hy, W.blade, 8, 0.6);
     if (ko) {
       n.ko = 0.001; n.bubble = null; n.target = null; n.moving = 0;
-      FX.text(hx, hy - 46, 'K.O.!', '#ff5d5d', 30, 1.4, { outline: '#3a0000', vy: -40 });
+      FX.text(hx, hy - 50, 'K.O.!', '#ff5d5d', 36, 1.4, { outline: '#3a0000', vy: -40 });
       Touch.buzz([30, 30, 60]);
+      this.launch(n, away, W ? 1.2 : 1);
+      Sfx.whistle();
       return;
     }
+    if (n.d.id !== 'merchant') n.kb = away * (n.d.fixed ? 120 : W ? 330 : 280); // knocked back a step
     n.bubble = { text: pick(NPC_OUCH), t: 1.6 };
     // walkers run away from you for a bit
     if (!n.d.fixed) { n.flee = 1.4; n.target = clamp(n.x - Math.sign(Player.x - n.x) * rand(2.5, 4) * TILE, n.d.range[0] * TILE, n.d.range[1] * TILE); }
     else if (n.d.id !== 'merchant') n.x += (Math.sign(n.x - Player.x) || 1) * 6;
     Touch.buzz(20);
   },
+  /* knocked out: sent flying, spinning, and bouncing (Mabel stays behind her counter) */
+  launch(n, away, power) {
+    if (n.d.id === 'merchant') return;
+    n.air = true; n.vx = away * rand(360, 480) * power; n.vy = -rand(560, 720) * power; n.spin = 0; n.spinV = away * rand(11, 16);
+  },
   /* everyone knocked out gets back on their feet (when you head down into the mine) */
   respawnAll() {
     for (const n of this.list) {
       if (!n.ko && !n.gone && !n.hits) continue;
       n.ko = 0; n.gone = false; n.hits = 0; n.hurtT = 0; n.flee = 0; n.bubble = null; n.target = null;
+      n.y = 0; n.air = false; n.kb = 0; n.spin = 0;
       n.x = this.npcStart(n.d); n.facing = n.d.fixed ? 1 : pick([-1, 1]);
     }
   },
@@ -619,12 +674,24 @@ const NPCs = {
       if (n.bubble) { n.bubble.t -= dt; if (n.bubble.t <= 0) n.bubble = null; }
       n.hurtT = Math.max(0, n.hurtT - dt);
       if (n.gone) continue;
+      if (n.ko && n.air) {
+        n.x += n.vx * dt; n.y += n.vy * dt; n.vy += 1700 * dt; n.spin += n.spinV * dt;
+        const lo = (HUB_LEFT + 1) * TILE, hi = -1 * TILE;
+        if (n.x < lo || n.x > hi) { n.x = clamp(n.x, lo, hi); n.vx = -n.vx * 0.5; n.spinV = -n.spinV; Sfx.thump(); }
+        if (n.y >= 0 && n.vy > 0) {
+          n.y = 0; FX.dust(n.x, -4, '#c8b89a', 6, 1);
+          if (n.vy > 320) { n.vy = -n.vy * 0.4; n.vx *= 0.55; n.spinV *= 0.5; Sfx.boing(); R.addShake(0.08); }
+          else { n.air = false; n.vy = 0; n.spin = 0; n.ko = 0.45; } // splat: flat on their back
+        }
+        continue;
+      }
       if (n.ko) {
         n.ko += dt;
         // lies there seeing stars, then vanishes in a puff of dust
         if (n.ko > 2.2) { n.gone = true; FX.dust(n.x, n.y - 10, '#d8d0c0', 14, 1.2); Sfx.whoosh(); }
         continue;
       }
+      if (n.kb) { n.x = clamp(n.x + n.kb * dt, (HUB_LEFT + 1) * TILE, -1 * TILE); n.kb = approach(n.kb, 0, 1500 * dt); }
       n.hitT += dt;
       if (n.hits && n.hitT > 10) n.hits = 0; // they shake it off after a while
       if (n.flee > 0) {

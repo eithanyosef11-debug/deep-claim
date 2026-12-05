@@ -196,6 +196,34 @@ const Sfx = {
   step() { if (!this.ok('step', 0.12)) return; const t = this.now(); this.noise(t, 0.05, 0.06, { f: 900, to: 300, rate: rand(0.8, 1.2) }); },
   clank() { if (!this.ok('clank', 0.08)) return; const t = this.now(); this.noise(t, 0.15, 0.25, { type: 'bandpass', f: 600, q: 3 }); this.osc('triangle', 220, t, 0.2, 0.1); },
   ding() { if (!this.ok('ding', 0.15)) return; const t = this.now(); this.osc('sine', 1318.5, t, 0.9, 0.12); this.osc('sine', 1046.5, t + 0.16, 1.1, 0.12); },
+  /* a meaty cartoon punch */
+  punch(big = false) {
+    if (!this.ok('punch', 0.05)) return; const t = this.now();
+    this.osc('sine', big ? 150 : 180, t, 0.22, big ? 0.55 : 0.42, { to: 38 });
+    this.noise(t, 0.09, big ? 0.42 : 0.32, { f: 2600, to: 500 });
+    this.noise(t + 0.01, 0.2, 0.18, { f: 500, to: 90 });
+  },
+  boing() { if (!this.ok('boing', 0.12)) return; const t = this.now(); this.osc('triangle', 140, t, 0.35, 0.18, { to: 420 }); this.osc('sine', 70, t, 0.2, 0.2, { to: 40 }); },
+  whistle() { if (!this.ok('whistle', 0.3)) return; const t = this.now(); this.osc('sine', 520, t + 0.05, 0.55, 0.07, { to: 1900 }); },
+  /* the gangster talks: Hebrew text-to-speech when the browser has a Hebrew voice */
+  say(text) {
+    const ss = window.speechSynthesis;
+    if (this.muted || !ss || typeof SpeechSynthesisUtterance === 'undefined') return;
+    const now = performance.now();
+    if (now - (this.sayT || 0) < 800) return;
+    if (!this.heVoice) {
+      const vs = ss.getVoices().filter((v) => /^(he|iw)/i.test(v.lang));
+      this.heVoice = vs.find((v) => /asaf|avri|male/i.test(v.name)) || vs[0] || null;
+    }
+    if (!this.heVoice) return;
+    this.sayT = now;
+    try {
+      ss.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace(/[!?.,]/g, ' '));
+      u.voice = this.heVoice; u.lang = this.heVoice.lang; u.pitch = 0.55; u.rate = 1.2; u.volume = clamp(this.vol * 1.3, 0, 1);
+      ss.speak(u);
+    } catch (e) { /* no voice: the speech bubble still shows */ }
+  },
   thump() { if (!this.ok('thump', 0.1)) return; const t = this.now(); this.osc('sine', 70, t, 0.4, 0.5, { to: 30 }); this.noise(t, 0.4, 0.3, { f: 400, to: 80 }); },
   whoosh() { if (!this.ok('whoosh', 0.05)) return; const t = this.now(); this.noise(t, 0.3, 0.08, { type: 'bandpass', f: 600, to: 2400, q: 1.5, a: 0.08 }); },
   machineStart() {
