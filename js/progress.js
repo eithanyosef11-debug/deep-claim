@@ -54,7 +54,7 @@ const Progress = {
   /* ---------------- XP & levels ---------------- */
   gainXp(n) {
     if (!(n > 0) || G.level >= MAX_LEVEL) return;
-    G.xp += n;
+    G.xp += n * (1 + 0.1 * (G.up.xp | 0));
     while (G.level < MAX_LEVEL && G.xp >= xpNeed(G.level)) { G.xp -= xpNeed(G.level); G.level++; this.ups.push(G.level); }
     if (G.level >= MAX_LEVEL) G.xp = 0;
   },

@@ -10,7 +10,7 @@ function freshState() {
   return {
     money: 0, totalEarned: 0, bestSale: 0,
     tools: [0], equipped: 0,
-    up: { strength: 0, luck: 0, market: 0, boots: 0, elevator: 0, lamp: 0, overdrive: 0 },
+    up: { strength: 0, luck: 0, market: 0, xp: 0, boots: 0, elevator: 0, lamp: 0, overdrive: 0 },
     plotsOwned: 1, inv: {}, discovered: { dirt: 1 }, machines: [],
     stats: { blocks: 0, playTime: 0, deepest: -1, sold: 0 },
     settings: { mute: false, vol: 0.7, haptics: true },

@@ -120,6 +120,7 @@ const UPGRADES = {
   strength: { name: 'Strength Training', desc: '+15% mining power per level', base: 4000, growth: 2.15, max: 60, where: 'upgrades', fmt: (l) => `x${(1 + 0.15 * l).toFixed(2)} power` },
   luck: { name: "Prospector's Luck", desc: '+8% ore chance per level', base: 25000, growth: 2.5, max: 40, where: 'upgrades', fmt: (l) => `x${(1 + 0.08 * l).toFixed(2)} ore chance` },
   market: { name: 'Market Contracts', desc: '+10% selling price per level', base: 40000, growth: 2.45, max: 60, where: 'upgrades', fmt: (l) => `+${l * 10}% sell price` },
+  xp: { name: 'Fast Learner', desc: '+10% XP from everything per level', base: 12000, growth: 2.35, max: 30, where: 'upgrades', fmt: (l) => `x${(1 + 0.1 * l).toFixed(1)} XP` },
   boots: { name: 'Running Boots', desc: '+7% walking speed per level', base: 2500, growth: 2.3, max: 15, where: 'upgrades', fmt: (l) => `+${l * 7}% speed` },
   elevator: { name: 'Elevator Motor', desc: '+25% elevator speed per level', base: 8000, growth: 2.6, max: 15, where: 'upgrades', fmt: (l) => `x${(1 + 0.25 * l).toFixed(2)} speed` },
   lamp: { name: 'Headlamp Upgrade', desc: 'Lights up more of the dark', base: 6000, growth: 3.1, max: 10, where: 'upgrades', fmt: (l) => `${(4.2 + 0.6 * l).toFixed(1)}m light radius` },

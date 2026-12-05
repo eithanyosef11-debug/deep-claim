@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 7;
+const GAME_VER = 8;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
