@@ -134,6 +134,11 @@ const Player = {
     }
     const pcx = this.cellX(), pcy = this.cellY();
     const m = Input.mouse;
+    // click (or tap) a townsperson next to you to whack them
+    if (m.down && m.over && this.onSurface()) {
+      const n = NPCs.at(m.wx, m.wy);
+      if (n && Math.abs(n.x - this.x) < NPC_REACH) return { npc: n, tx: Math.floor(n.x / TILE), ty: -1 };
+    }
     if (m.down && m.over) {
       const mx = Math.floor(m.wx / TILE), my = Math.floor(m.wy / TILE);
       const dx = mx - pcx, dy = my - pcy;
@@ -155,6 +160,7 @@ const Player = {
     if (tgt) {
       const dx = tgt.tx - this.cellX(), dy = tgt.ty - this.cellY();
       if (dx) this.facing = dx > 0 ? 1 : -1;
+      if (tgt.npc) this.facing = Math.sign(tgt.npc.x - this.x) || this.facing;
       M.aim = Math.atan2(dy, Math.abs(dx) || 0.0001);
       if (dx === 0 && dy > 0) this.x = approach(this.x, (tgt.tx + 0.5) * TILE, 160 * dt);
       M.tgt = tgt; M.active = true;
@@ -194,6 +200,7 @@ const Player = {
     return out;
   },
   hit(tgt) {
+    if (tgt.npc) { NPCs.hit(tgt.npc); this.mine.cool = 0.2; return; }
     const cells = this.areaCells(tgt), many = cells.length > 1, dmg = toolDamage(G.equipped, G.up.strength);
     let sum = 0, broke = 0, fall = false, sx = 0, sy = 0;
     cells.forEach((cell, i) => {
@@ -495,18 +502,75 @@ const Machines = {
 };
 
 /* ============================== NPCs ============================== */
+/* ---------- whacking townspeople (cartoon style: they get knocked out and come back later) ---------- */
+const NPC_REACH = 2.4 * TILE;
+/* tool hits to knock someone out: with a shovel 2 for a woman, 3 for a man.
+   Bare hands take one more, pickaxes and up one less, a drivable machine just one. */
+function npcHitsNeeded(n, ti = G.equipped) {
+  const base = n.d.g === 'f' ? 2 : 3, k = TOOLS[ti].kind;
+  if (k === 'hands') return base + 1;
+  if (k === 'shovel') return base;
+  if (k === 'mech') return 1;
+  return Math.max(1, base - 1);
+}
+const NPC_OUCH = ['OW!', 'AAAH!', 'Hey! Stop!', 'Ouch!', 'What was that for?!', 'HELP!'];
+
 const NPCs = {
   list: [], dog: null,
+  npcStart(d) { return (d.x !== undefined ? d.x : (d.range[0] + d.range[1]) / 2) * TILE; },
   init() {
     this.list = NPC_DEFS.map((d) => ({
-      d, x: (d.x !== undefined ? d.x : (d.range[0] + d.range[1]) / 2) * TILE, y: 0, facing: d.fixed ? 1 : pick([-1, 1]),
+      d, x: this.npcStart(d), y: 0, facing: d.fixed ? 1 : pick([-1, 1]),
       walk: 0, moving: 0, target: null, timer: rand(1, 4), bubble: null, act: rand(0, 1), t: rand(0, 10),
+      hits: 0, hitT: 0, hurtT: 0, ko: 0, gone: false, flee: 0,
       pal: { skin: d.skin, shirt: d.shirt, pants: d.pants, boots: '#2b211a', glove: d.skin, hat: d.hat || 'none', hatColor: d.hatColor, belt: '#3a2a1a', apron: d.apron, beard: d.beard, hair: d.hair, glasses: d.glasses },
     }));
     this.dog = { x: -5 * TILE, y: 0, facing: 1, walk: 0, moving: 0, target: null, timer: 2, t: 0 };
   },
   byId(id) { return this.list.find((n) => n.d.id === id); },
-  say(id, text, t = 3.5) { const n = this.byId(id); if (n) { n.bubble = { text, t }; n.facing = Math.sign(Player.x - n.x) || 1; } },
+  up(n) { return n && !n.ko && !n.gone; },
+  say(id, text, t = 3.5) { const n = this.byId(id); if (this.up(n)) { n.bubble = { text, t }; n.facing = Math.sign(Player.x - n.x) || 1; } },
+  /* the townsperson under a point in the world (Mabel stands behind her counter) */
+  at(wx, wy) {
+    let best = null, bd = 1e9;
+    for (const n of this.list) {
+      if (!this.up(n)) continue;
+      const top = n.d.id === 'merchant' ? -104 : -64, bot = n.d.id === 'merchant' ? -40 : 4;
+      const d = Math.abs(wx - n.x);
+      if (d < 22 && wy > top && wy < bot && d < bd) { bd = d; best = n; }
+    }
+    return best;
+  },
+  hit(n) {
+    if (!this.up(n)) return;
+    const need = npcHitsNeeded(n);
+    n.hits++; n.hitT = 0; n.hurtT = 0.35;
+    n.facing = Math.sign(Player.x - n.x) || 1;
+    const hx = n.x, hy = n.y - (n.d.id === 'merchant' ? 84 : 44);
+    Sfx.scream(n.d.g === 'f');
+    Sfx.thump();
+    R.addShake(0.12);
+    FX.text(hx, hy - 20, pick(['BONK!', 'WHACK!', 'POW!', 'THUD!']), '#ffd23f', 20, 0.9, { outline: '#3a2600', vy: -50 });
+    if (n.hits >= need) {
+      n.ko = 0.001; n.bubble = null; n.target = null; n.moving = 0;
+      FX.text(hx, hy - 46, 'K.O.!', '#ff5d5d', 30, 1.4, { outline: '#3a0000', vy: -40 });
+      Touch.buzz([30, 30, 60]);
+      return;
+    }
+    n.bubble = { text: pick(NPC_OUCH), t: 1.6 };
+    // walkers run away from you for a bit
+    if (!n.d.fixed) { n.flee = 1.4; n.target = clamp(n.x - Math.sign(Player.x - n.x) * rand(2.5, 4) * TILE, n.d.range[0] * TILE, n.d.range[1] * TILE); }
+    else if (n.d.id !== 'merchant') n.x += (Math.sign(n.x - Player.x) || 1) * 6;
+    Touch.buzz(20);
+  },
+  /* everyone knocked out gets back on their feet (when you head down into the mine) */
+  respawnAll() {
+    for (const n of this.list) {
+      if (!n.ko && !n.gone && !n.hits) continue;
+      n.ko = 0; n.gone = false; n.hits = 0; n.hurtT = 0; n.flee = 0; n.bubble = null; n.target = null;
+      n.x = this.npcStart(n.d); n.facing = n.d.fixed ? 1 : pick([-1, 1]);
+    }
+  },
   talk(n) {
     const own = n.d.lines && Math.random() < 0.4;
     n.bubble = { text: own ? pick(n.d.lines) : pick(NPC_TIPS), t: 4.5 };
@@ -516,16 +580,38 @@ const NPCs = {
   nearestTalkable(maxD) {
     let best = null, bd = maxD;
     for (const n of this.list) {
-      if (n.d.fixed) continue;
+      if (n.d.fixed || !this.up(n)) continue;
       const d = Math.abs(n.x - Player.x);
       if (d < bd && Math.abs(n.y - Player.y) < 20) { bd = d; best = n; }
     }
     return best;
   },
   update(dt) {
+    // heading down into the mine: the town is back to normal when you come up
+    const down = Player.y > TILE * 1.5 || (Player.inElev >= 0 && Elevators.cars[Player.inElev].y > 0.5);
+    if (down && this.list.some((n) => n.ko || n.gone || n.hits)) this.respawnAll();
     for (const n of this.list) {
       n.t += dt;
       if (n.bubble) { n.bubble.t -= dt; if (n.bubble.t <= 0) n.bubble = null; }
+      n.hurtT = Math.max(0, n.hurtT - dt);
+      if (n.gone) continue;
+      if (n.ko) {
+        n.ko += dt;
+        // lies there seeing stars, then vanishes in a puff of dust
+        if (n.ko > 2.2) { n.gone = true; FX.dust(n.x, n.y - 10, '#d8d0c0', 14, 1.2); Sfx.whoosh(); }
+        continue;
+      }
+      n.hitT += dt;
+      if (n.hits && n.hitT > 10) n.hits = 0; // they shake it off after a while
+      if (n.flee > 0) {
+        n.flee -= dt;
+        if (n.target !== null) {
+          const d = n.target - n.x;
+          if (Math.abs(d) < 4) n.target = null;
+          else { n.facing = Math.sign(d); n.x += n.facing * 170 * dt; n.walk += (dt * 170) / 16; n.moving = 1; }
+        }
+        continue;
+      }
       const dx = Player.x - n.x;
       const near = Math.abs(dx) < 3 * TILE && Math.abs(Player.y - n.y) < TILE;
       if (n.d.fixed) {

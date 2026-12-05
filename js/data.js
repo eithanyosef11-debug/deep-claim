@@ -164,15 +164,15 @@ const NPC_TIPS = [
 ];
 
 const NPC_DEFS = [
-  { id: 'merchant', name: 'Mabel', role: 'Merchant', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8',
+  { id: 'merchant', name: 'Mabel', role: 'Merchant', g: 'f', x: -8.9, fixed: true, skin: '#f1c27d', shirt: '#2f9e5b', pants: '#3b3b48', hat: 'bandana', hatColor: '#e04f5f', apron: '#f5e6c8',
     lines: ['Bring me rocks, I bring you riches!', 'Fresh from the ground? I pay top dollar.', 'Every pebble has a price. Usually a good one.'] },
-  { id: 'smith', name: 'Bruno', role: 'Blacksmith', x: -14.2, fixed: true, skin: '#c68642', shirt: '#5a3b2e', pants: '#2c2c34', hat: 'none', apron: '#3d2a20', beard: '#2b1d14',
+  { id: 'smith', name: 'Bruno', role: 'Blacksmith', g: 'm', x: -14.2, fixed: true, skin: '#c68642', shirt: '#5a3b2e', pants: '#2c2c34', hat: 'none', apron: '#3d2a20', beard: '#2b1d14',
     lines: ['Steel sings when it bites stone.', 'Hands are for holding tools, kid.', 'Each tool I forge doubles what you can do.'] },
-  { id: 'engineer', name: 'Dex', role: 'Engineer', x: -22.4, fixed: true, skin: '#8d5524', shirt: '#2d6cdf', pants: '#2a3342', hat: 'hardhat', hatColor: '#ffb43a',
+  { id: 'engineer', name: 'Dex', role: 'Engineer', g: 'm', x: -22.4, fixed: true, skin: '#8d5524', shirt: '#2d6cdf', pants: '#2a3342', hat: 'hardhat', hatColor: '#ffb43a',
     lines: ['My Auto-Miners never sleep. Neither do I.', 'Drop one in a hole and watch it go.', 'Overdrive voids the warranty. Worth it.'] },
-  { id: 'prof', name: 'Prof. Ida', role: 'Scientist', x: -32.2, fixed: true, skin: '#ffdbac', shirt: '#f4f7fb', pants: '#3a3f55', hat: 'none', hair: '#9aa3ad', glasses: true,
+  { id: 'prof', name: 'Prof. Ida', role: 'Scientist', g: 'f', x: -32.2, fixed: true, skin: '#ffdbac', shirt: '#f4f7fb', pants: '#3a3f55', hat: 'none', hair: '#9aa3ad', glasses: true,
     lines: ['Science says: dig deeper.', 'I can make your boots faster. Probably safely.', 'Luck is just statistics you can buy.'] },
-  { id: 'sal', name: 'Old Sal', role: 'Retired Miner', range: [-38, -3], skin: '#e0ac69', shirt: '#7a4a2a', pants: '#3b4a6b', hat: 'cap', hatColor: '#4a6b3b', beard: '#d8d8d8' },
-  { id: 'pip', name: 'Pip', role: 'Apprentice', range: [-30, -4], skin: '#ffdbac', shirt: '#e8562a', pants: '#2f3a52', hat: 'hardhat', hatColor: '#f2d23c' },
-  { id: 'rocco', name: 'Rocco', role: 'Surveyor', range: [-13, -2], skin: '#a86b3c', shirt: '#3f8f8a', pants: '#3a3226', hat: 'cap', hatColor: '#2b2f36' },
+  { id: 'sal', name: 'Old Sal', role: 'Retired Miner', g: 'm', range: [-38, -3], skin: '#e0ac69', shirt: '#7a4a2a', pants: '#3b4a6b', hat: 'cap', hatColor: '#4a6b3b', beard: '#d8d8d8' },
+  { id: 'pip', name: 'Pip', role: 'Apprentice', g: 'f', range: [-30, -4], skin: '#ffdbac', shirt: '#e8562a', pants: '#2f3a52', hat: 'hardhat', hatColor: '#f2d23c' },
+  { id: 'rocco', name: 'Rocco', role: 'Surveyor', g: 'm', range: [-13, -2], skin: '#a86b3c', shirt: '#3f8f8a', pants: '#3a3226', hat: 'cap', hatColor: '#2b2f36' },
 ];

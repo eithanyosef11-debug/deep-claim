@@ -467,7 +467,13 @@ const R = {
       }
     });
     const mer = NPCs.byId('merchant');
-    if (mer) this.atDepth(x, 0.5, () => { x.save(); x.translate(mer.x, -40); drawMiner(x, { facing: mer.facing, pal: mer.pal, walk: 0, moving: 0, armAng: 1.3 - bo * 1.4, t, blink: Math.sin(t * 1.3 + 2) > 0.98 }); x.restore(); });
+    if (mer && !mer.gone) this.atDepth(x, 0.5, () => {
+      x.save(); x.translate(mer.x, -40 + (mer.ko ? Ease.inQuad(clamp(mer.ko / 0.5, 0, 1)) * 60 : 0)); // knocked out: drops behind the counter
+      const hurt = mer.ko || mer.hurtT > 0;
+      this.npcPose(x, { ...mer, ko: 0 }, t, () => drawMiner(x, { facing: mer.facing, pal: mer.pal, walk: 0, moving: 0, armAng: hurt ? -2.4 + Math.sin(t * 18) * 0.4 : 1.3 - bo * 1.4, backAng: hurt ? -2.2 : undefined, t, blink: mer.ko ? true : Math.sin(t * 1.3 + 2) > 0.98 }));
+      x.restore();
+      if (mer.ko && mer.ko < 2.2) { x.fillStyle = '#ffd23f'; for (let i = 0; i < 3; i++) { const a = t * 5 + (i * TAU) / 3; star(x, mer.x + Math.cos(a) * 16, -56 + Math.sin(a) * 5, 5, 2.2); } }
+    });
     // posts
     this.atDepth(x, 0.92, () => { x.fillStyle = '#5c3a20'; x.fillRect(X0 + 4, -214, 8, 214); x.fillRect(X0 + W - 12, -214, 8, 214); });
     // counter
@@ -1291,9 +1297,36 @@ const R = {
     this.lights.push({ x: P.x + P.facing * 8, y: P.y - 50, r: lr, i: 1 });
     this.lights.push({ x: P.x + P.facing * TILE * 1.4, y: P.y - 34, r: lr * 0.6, i: 0.6 });
   },
+  /* a whacked townsperson: shakes when hit, falls over when knocked out, stars spin over their head */
+  npcPose(x, n, t, fn) {
+    if (n.gone) return;
+    x.save();
+    if (n.hurtT > 0) x.translate((Math.random() - 0.5) * 6 * n.hurtT / 0.35, 0);
+    if (n.ko) {
+      const k = Ease.outCubic(clamp(n.ko / 0.45, 0, 1)), fade = clamp((2.2 - n.ko) / 0.35, 0, 1);
+      x.globalAlpha *= fade;
+      x.translate(0, -k * 4);
+      x.rotate(-n.facing * k * Math.PI / 2); // falls on their back, away from you
+    }
+    fn();
+    x.restore();
+    if (n.ko && n.ko < 2.2) {
+      const k = clamp(n.ko / 0.45, 0, 1), hx = -n.facing * 46 * k, hy = -60 * (1 - k) - 18 * k;
+      for (let i = 0; i < 3; i++) {
+        const a = t * 5 + (i * TAU) / 3;
+        x.fillStyle = i % 2 ? '#ffffff' : '#ffd23f';
+        star(x, hx + Math.cos(a) * 16, hy - 14 + Math.sin(a) * 5, 5, 2.2);
+      }
+    } else if (n.hits > 0 && !n.ko) {
+      // how close they are to a knock-out
+      const need = npcHitsNeeded(n), left = Math.max(0, need - n.hits), w = 9 * need + 4, y0 = n.d.id === 'merchant' ? -108 : -84;
+      x.fillStyle = 'rgba(0,0,0,0.55)'; rrect(x, -w / 2, y0, w, 11, 5); x.fill();
+      for (let i = 0; i < need; i++) { x.fillStyle = i < left ? '#ff5d5d' : '#4a4f58'; circle(x, -w / 2 + 6.5 + i * 9, y0 + 5.5, 3.2); x.fill(); }
+    }
+  },
   drawNPCs(x, vb, t) {
     for (const n of NPCs.list) {
-      if (n.d.id === 'merchant') continue;
+      if (n.d.id === 'merchant' || n.gone) continue;
       if (n.x < vb.x0 - 60 || n.x > vb.x1 + 60) continue;
       let armAng = 1.3, prop = null, backAng;
       if (n.d.id === 'smith') {
@@ -1307,8 +1340,9 @@ const R = {
         armAng = 0.3; backAng = 0.5;
         prop = (g) => { g.fillStyle = '#c8a06a'; g.fillRect(2, -12, 12, 16); g.fillStyle = '#fff'; g.fillRect(4, -10, 8, 12); };
       } else if (n.moving < 0.2 && n.bubble) armAng = -1.2 + Math.sin(t * 10) * 0.3;
+      if (n.ko || n.hurtT > 0 || n.flee > 0) { armAng = -2.4 + Math.sin(t * 18) * 0.4; backAng = -2.2; prop = null; } // arms up!
       x.save(); x.translate(n.x, n.y);
-      drawMiner(x, { facing: n.facing, pal: n.pal, walk: n.walk, moving: n.moving, armAng, backAng, prop, t, blink: Math.sin(t * 1.1 + n.x) > 0.985 });
+      this.npcPose(x, n, t, () => drawMiner(x, { facing: n.facing, pal: n.pal, walk: n.walk, moving: n.moving, armAng, backAng, prop, t, blink: n.ko ? true : Math.sin(t * 1.1 + n.x) > 0.985 }));
       x.restore();
     }
     const g = NPCs.dog;
@@ -1400,7 +1434,7 @@ const R = {
       }
     }
     const tg = P.mine.tgt || hover;
-    if (!tg) return;
+    if (!tg || tg.npc) return;
     const X = tg.tx * TILE, Y = tg.ty * TILE, a = P.mine.tgt ? 0.95 : 0.5 + 0.2 * Math.sin(t * 6);
     const s = 14, inset = P.mine.tgt ? 2 + Math.sin(t * 20) : 3;
     x.lineCap = 'round';

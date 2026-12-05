@@ -30,6 +30,13 @@ function star4(x, cx, cy, r) {
   x.quadraticCurveTo(cx, cy, cx - r, cy); x.quadraticCurveTo(cx, cy, cx, cy - r); x.closePath();
 }
 
+/* a filled 5-point star (the dizzy stars over a knocked-out head) */
+function star(x, cx, cy, r, ri) {
+  x.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? ri : r; x.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); }
+  x.closePath(); x.fill();
+}
+
 /* ---------------- gem / ore 2D shapes (used in block textures) ---------------- */
 function drawHexGem(x, cx, cy, r, o, rot = 0) {
   const k = 6, outer = [], inner = [];

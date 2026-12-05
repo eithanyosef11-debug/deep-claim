@@ -200,6 +200,32 @@ const Sfx = {
   uiClick() { if (!this.ok('click', 0.04)) return; const t = this.now(); this.osc('triangle', 900, t, 0.06, 0.06, { to: 1300 }); },
   open() { if (!this.ok('open', 0.1)) return; const t = this.now(); this.osc('sine', 500, t, 0.12, 0.06, { to: 900 }); this.noise(t, 0.1, 0.04, { type: 'highpass', f: 3000 }); },
   close() { if (!this.ok('close', 0.1)) return; const t = this.now(); this.osc('sine', 800, t, 0.1, 0.05, { to: 450 }); },
+  /* a high cartoon scream ("AAAH!"): a buzzy voice through 'ah' vowel formants, with a shaky vibrato */
+  scream(high = true) {
+    if (!this.ok('scream', 0.2)) return;
+    const c = this.ctx, t = this.now(), dur = rand(0.6, 0.85);
+    const f0 = (high ? 1020 : 820) * rand(0.92, 1.08);
+    const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), mix = c.createGain(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * 0.7, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 1.2, t + 0.07);
+    o.frequency.setValueAtTime(f0 * 1.2, t + 0.07);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.85, t + dur);
+    lfo.frequency.value = rand(9, 13); lg.gain.value = f0 * 0.045;
+    lfo.connect(lg); lg.connect(o.frequency);
+    [[high ? 1100 : 950, 5, 1], [high ? 1650 : 1400, 7, 0.7], [3100, 9, 0.35]].forEach(([f, q, v]) => {
+      const bp = c.createBiquadFilter(), vg = c.createGain();
+      bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; vg.gain.value = v;
+      o.connect(bp); bp.connect(vg); vg.connect(mix);
+    });
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.4, t + 0.03);
+    g.gain.setValueAtTime(0.4, t + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    mix.connect(g); g.connect(this.out);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+    this.noise(t, dur * 0.8, 0.035, { type: 'bandpass', f: 2600, q: 1.2 }); // breath
+  },
   hammer() { if (!this.ok('hammer', 0.3)) return; const t = this.now(); this.osc('triangle', 1700, t, 0.25, 0.04); this.noise(t, 0.05, 0.08, { type: 'bandpass', f: 3000, q: 2 }); },
 
   /* ---------- continuous loops ---------- */
