@@ -16,6 +16,8 @@ const ICON = {
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M5 3.5h11l3.5 3.5v13.5H5z"/><path d="M8 3.5v5h7v-5"/><rect x="8" y="13" width="8" height="5.5" rx="1"/></svg>',
   users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><circle cx="16.8" cy="9" r="2.5"/><path d="M16.5 13.6c2.4.2 4 1.8 4.5 4.6"/></svg>',
+  scroll: '<svg viewBox="0 0 24 24"><path d="M7 3.5h11a2 2 0 0 1 2 2V7h-4"/><path d="M16 7v11.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V17h10"/><path d="M7 3.5a2 2 0 0 0-2 2V17"/><path d="M8.5 8.5h4M8.5 12h4"/></svg>',
+  gem: '<svg viewBox="0 0 24 24"><path d="M6.5 4h11L21 9l-9 11L3 9z"/><path d="M3 9h18M9.5 4 8 9l4 11 4-11-1.5-5"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
 };
 
@@ -27,7 +29,7 @@ const UI = {
     const $ = (id) => document.getElementById(id);
     ['money-val', 'bag-val', 'depth-val', 'plot-name', 'layer-name', 'tool-icon', 'tool-name', 'tool-stats', 'mach-list', 'prompt', 'prompt-text',
       'toasts', 'bigsell', 'bs-amount', 'bs-sub', 'bs-record', 'discovery', 'disc-gem', 'disc-kicker', 'disc-name', 'disc-rarity', 'disc-value',
-      'panel-wrap', 'panel', 'panel-kicker', 'panel-title', 'panel-body', 'elevator-ui', 'ev-depth', 'ev-plot', 'ev-fill', 'ev-car', 'minimap', 'btn-sound', 'hud', 'title']
+      'panel-wrap', 'panel', 'panel-kicker', 'panel-title', 'panel-body', 'elevator-ui', 'lvl-val', 'xp-fill', 'cr-val', 'ct-badge', 'ev-depth', 'ev-plot', 'ev-fill', 'ev-car', 'minimap', 'btn-sound', 'hud', 'title']
       .forEach((id) => { this.el[id] = $(id); });
     document.querySelectorAll('[data-icon]').forEach((n) => { n.insertAdjacentHTML('afterbegin', ICON[n.dataset.icon] || ''); });
     document.addEventListener('click', (e) => {
@@ -63,6 +65,11 @@ const UI = {
       case 'buyMachine': Game.buyMachine(btn, +arg); break;
       case 'carry': Game.carryFromStorage(+arg); break;
       case 'buyPlot': Game.buyPlot(btn); break;
+      case 'claimC': Progress.claim(+arg, btn); break;
+      case 'skipC': Progress.skip(+arg); break;
+      case 'buyCr': Progress.buyCrystal(arg, btn); break;
+      case 'rebirth': this.renderPanel(true, { confirmRebirth: true }); break;
+      case 'rebirthYes': Progress.rebirth(); break;
       case 'nav': Game.setNavTo(arg); this.close(); break;
       case 'mute': Game.toggleMute(); break;
       case 'haptics': G.settings.haptics = G.settings.haptics === false; Touch.buzz(30); this.renderPanel(true); Save.save(); break;
@@ -103,13 +110,16 @@ const UI = {
   sig() {
     const atS = (k) => (Game.atBuilding(k) ? 1 : 0);
     switch (this.panel) {
-      case 'inventory': return JSON.stringify(G.inv) + G.up.market;
+      case 'inventory': return JSON.stringify(G.inv) + G.up.market + crystalLvl('value');
+      case 'contracts': return JSON.stringify(Progress.all().map((c) => [c.id, Math.floor(c.have), c.done])) + Math.ceil(G.stats.playTime - G.skipT >= 120 ? 0 : 1);
+      case 'rebirth': return [G.crystals, JSON.stringify(G.cu), crystalsFor(G.runEarned), G.level, Net.state].join('|');
+      case 'level': return G.level + '|' + Math.floor((G.xp / xpNeed(G.level)) * 50);
       case 'equipment': return G.tools.join() + '|' + G.equipped;
-      case 'shop': return G.tools.join() + G.equipped + atS('shop') + TOOLS.map((t) => (G.money >= t.price ? 1 : 0)).join('');
-      case 'upgrades': return JSON.stringify(G.up) + atS('upgrades') + Object.keys(UPGRADES).map((k) => (G.money >= upgradeCost(k, G.up[k]) ? 1 : 0)).join('');
-      case 'workshop': return (Net.teamGuest() ? Net.teamMl : G.machines).map((m) => m.state + m.plot + (m.mined >> 6)).join() + atS('workshop') + G.up.overdrive + MACHINE_MODELS.map((M, mk) => (G.money >= machinePrice(mk) ? 1 : 0)).join('') + (G.money >= upgradeCost('overdrive', G.up.overdrive) ? 1 : 0) + (Player.carrying ? 1 : 0);
-      case 'plots': return G.plotsOwned + '|' + World.plots.map((p) => p.maxDug).join() + G.machines.map((m) => m.plot).join();
-      case 'gate': return G.plotsOwned + '|' + (G.money >= (PLOTS[G.plotsOwned] || {}).price ? 1 : 0);
+      case 'shop': return gateLevel() + G.tools.join() + G.equipped + atS('shop') + TOOLS.map((t) => (G.money >= t.price ? 1 : 0)).join('');
+      case 'upgrades': return gateLevel() + JSON.stringify(G.up) + atS('upgrades') + Object.keys(UPGRADES).map((k) => (G.money >= upgradeCost(k, G.up[k]) ? 1 : 0)).join('');
+      case 'workshop': return gateLevel() + (Net.teamGuest() ? Net.teamMl : G.machines).map((m) => m.state + m.plot + (m.mined >> 6)).join() + atS('workshop') + G.up.overdrive + MACHINE_MODELS.map((M, mk) => (G.money >= machinePrice(mk) ? 1 : 0)).join('') + (G.money >= upgradeCost('overdrive', G.up.overdrive) ? 1 : 0) + (Player.carrying ? 1 : 0);
+      case 'plots': return gateLevel() + '|' + G.plotsOwned + '|' + World.plots.map((p) => p.maxDug).join() + G.machines.map((m) => m.plot).join();
+      case 'gate': return gateLevel() + '|' + G.plotsOwned + '|' + (G.money >= (PLOTS[G.plotsOwned] || {}).price ? 1 : 0);
       case 'online': return Net.sig();
       default: return this.panel;
     }
@@ -130,6 +140,7 @@ const UI = {
     body.scrollTop = st;
     if (focusId) { const n = document.getElementById(focusId); if (n) { n.focus(); if (sel) try { n.setSelectionRange(sel[0], sel[1]); } catch (e) { /* ignore */ } } }
   },
+  lockTag(L) { return `<span class="tag lock">${ICON.lock} Level ${L}</span>`; },
   notHere(key) { return `<span class="tag warn">${ICON.pin} Visit the ${BUILDINGS[key].name} to buy</span>`; },
 
   panel_inventory() {
@@ -148,10 +159,10 @@ const UI = {
       const R0 = RARITIES[m.rarity];
       return `<div class="inv-row${e ? '' : ' empty'}"><img src="${Icons.mat(m.index)}" alt=""><div class="inv-main"><div class="inv-name">${m.name.toUpperCase()}</div><div class="inv-sub"><span style="color:${R0.color}">${R0.name}</span> · ${e ? fmtNum(e.n) : 0} ${e && e.n === 1 ? 'piece' : 'pieces'}</div></div><div class="inv-val"><small>Total value</small>${money(e ? e.v : 0)}</div></div>`;
     }).join('');
-    const bonus = 1 + 0.1 * G.up.market;
+    const bonus = sellMult();
     return {
       kicker: 'BACKPACK', title: 'Materials',
-      html: `<div class="inv-total"><div><small>Combined value</small><b class="money">${money(total)}</b></div><div><small>${fmtNum(count)} pieces · Market bonus +${G.up.market * 10}%</small><b class="money soft">Sells for ${money(total * bonus)}</b></div></div>
+      html: `<div class="inv-total"><div><small>Combined value</small><b class="money">${money(total)}</b></div><div><small>${fmtNum(count)} pieces · Sell bonus +${Math.round((bonus - 1) * 100)}%</small><b class="money soft">Sells for ${money(total * bonus)}</b></div></div>
         <div class="inv-list">${rows}</div>
         <p class="note">Sell everything at the Selling Stand next to Plot 1. Values include depth and plot bonuses.</p>`,
     };
@@ -175,10 +186,11 @@ const UI = {
       let btn;
       if (eq) btn = '<span class="tag good">Equipped</span>';
       else if (own) btn = `<button class="btn" data-act="equip" data-arg="${i}">Equip</button>`;
+      else if (gateLevel() < TOOL_REQ[i]) btn = `<div class="price no">${money(T.price)}</div>${this.lockTag(TOOL_REQ[i])}`;
       else if (!here) btn = `<div class="price ${can ? '' : 'no'}">${money(T.price)}</div>${this.notHere('shop')}`;
       else btn = `<div class="price ${can ? '' : 'no'}">${money(T.price)}</div><button class="btn buy" data-act="buyTool" data-arg="${i}" ${can ? '' : 'disabled'}>Buy</button>`;
       const gain = !own && cur > 0 && dps / cur >= 1.05 ? `<span class="gain">x${(dps / cur).toFixed(1)} faster</span>` : '';
-      return `<div class="row${own ? ' owned' : ''}"><img src="${Icons.tool(i)}" alt=""><div class="row-main"><b>${T.name}</b><span>${T.desc}</span><span class="stats">Power ${fmtStat(toolDamage(i, G.up.strength))} · ${T.rate} hits/s · <b>${fmtStat(dps)} dmg/s</b> ${gain}</span></div><div class="row-buy">${btn}</div></div>`;
+      return `<div class="row${own ? ' owned' : gateLevel() < TOOL_REQ[i] ? ' dim' : ''}"><img src="${Icons.tool(i)}" alt=""><div class="row-main"><b>${T.name}</b><span>${T.desc}</span><span class="stats">Power ${fmtStat(toolDamage(i, G.up.strength))} · ${T.rate} hits/s · <b>${fmtStat(dps)} dmg/s</b> ${gain}</span></div><div class="row-buy">${btn}</div></div>`;
     }).join('');
     return { kicker: here ? 'BRUNO\'S FORGE' : 'CATALOG', title: 'Equipment Shop', html: `<div class="rows">${rows}</div>` };
   },
@@ -188,24 +200,26 @@ const UI = {
     return { kicker: here ? 'PROF. IDA\'S LAB' : 'CATALOG', title: 'Upgrade Station', html: `<div class="rows">${rows}</div>` };
   },
   upgradeRow(k, u, here, where) {
-    const lvl = G.up[k], max = lvl >= u.max, cost = upgradeCost(k, lvl), can = G.money >= cost;
+    const lvl = G.up[k], max = lvl >= u.max, cost = upgradeCost(k, lvl), can = G.money >= cost, capped = !max && lvl >= upgradeCap(k);
     let btn;
     if (max) btn = '<span class="tag good">Maxed</span>';
+    else if (capped) btn = `<div class="price no">${money(cost)}</div>${this.lockTag(upgradeCapLevel(k, lvl))}`;
     else if (!here) btn = `<div class="price ${can ? '' : 'no'}">${money(cost)}</div>${this.notHere(where)}`;
     else btn = `<div class="price ${can ? '' : 'no'}">${money(cost)}</div><button class="btn buy" data-act="buyUp" data-arg="${k}" ${can ? '' : 'disabled'}>Upgrade</button>`;
     const pips = `<div class="pips"><i style="width:${(lvl / u.max) * 100}%"></i></div>`;
-    return `<div class="row"><div class="up-badge">${ICON.up}<b>${lvl}</b></div><div class="row-main"><b>${u.name}</b><span>${u.desc}</span><span class="stats">Now: ${u.fmt(lvl)}${max ? '' : ` → <b>${u.fmt(lvl + 1)}</b>`}</span>${pips}</div><div class="row-buy">${btn}</div></div>`;
+    return `<div class="row"><div class="up-badge">${ICON.up}<b>${lvl}</b></div><div class="row-main"><b>${u.name}</b><span>${u.desc}</span><span class="stats">Now: ${u.fmt(lvl)}${max ? '' : ` → <b>${u.fmt(lvl + 1)}</b>`}${max ? '' : ` · Limit at your level: ${upgradeCap(k)}`}</span>${pips}</div><div class="row-buy">${btn}</div></div>`;
   },
   panel_workshop() {
     const here = Game.atBuilding('workshop');
     const cur = Math.max(1, toolDps(G.equipped, G.up.strength));
     let shown = 0;
     const models = MACHINE_MODELS.map((M, mk) => {
-      const unlocked = machineUnlocked(mk);
+      const unlocked = machineUnlocked(mk) && machineLevelOk(mk);
       if (!unlocked && shown++ > 0) return '';
       const owned = machinesOwned(mk), price = machinePrice(mk), can = G.money >= price;
       let buy;
-      if (!unlocked) buy = `<div class="price no">${money(price)}</div><span class="tag">${ICON.lock} Own a ${MACHINE_MODELS[mk - 1].name.replace('Auto-Miner ', '')} first</span>`;
+      if (!machineLevelOk(mk)) buy = `<div class="price no">${money(price)}</div>${this.lockTag(MACH_REQ[mk])}`;
+      else if (!unlocked) buy = `<div class="price no">${money(price)}</div><span class="tag">${ICON.lock} Own a ${MACHINE_MODELS[mk - 1].name.replace('Auto-Miner ', '')} first</span>`;
       else if (!here) buy = `<div class="price ${can ? '' : 'no'}">${money(price)}</div>${this.notHere('workshop')}`;
       else buy = `<div class="price ${can ? '' : 'no'}">${money(price)}</div><button class="btn buy" data-act="buyMachine" data-arg="${mk}" ${can ? '' : 'disabled'}>Buy &amp; carry</button>`;
       return `<div class="row${unlocked ? '' : ' dim'}"><img src="${Icons.machine(mk)}" alt=""><div class="row-main"><b>${M.name}${owned ? ` <span class="tag good">x${owned} owned</span>` : ''}</b><span class="stats"><b>${fmtNum(machineDps(mk, G.up.overdrive))} dmg/s</b> · about ${fmtNum(Math.round(machineDps(mk, G.up.overdrive) / cur))}x your current tool</span><span>Buy as many as you like. Each extra copy costs 25% more.</span></div><div class="row-buy">${buy}</div></div>`;
@@ -237,8 +251,9 @@ const UI = {
       const pl = World.plots[i], mach = Machines.inPlot(i);
       let right;
       if (own) right = `<button class="btn" data-act="nav" data-arg="plot${i}">${ICON.pin} Go</button>`;
+      else if (next && gateLevel() < PLOT_REQ[i]) right = `<div class="price no">${money(P.price)}</div>${this.lockTag(PLOT_REQ[i])}`;
       else if (next) right = `<div class="price ${G.money >= P.price ? '' : 'no'}">${money(P.price)}</div><button class="btn" data-act="nav" data-arg="gate">${ICON.pin} To the gate</button>`;
-      else right = `<div class="price no">${money(P.price)}</div><span class="tag">${ICON.lock} Locked</span>`;
+      else right = `<div class="price no">${money(P.price)}</div>${this.lockTag(PLOT_REQ[i])}`;
       const info = own ? `${Math.max(0, pl.maxDug + 1)} m deep${mach ? ` · ${MACHINE_MODELS[mach.mk].name} working` : ''}` : `Ore value x${P.valueMult} · Rock hardness x${P.hard}`;
       return `<div class="row${own ? '' : ' dim'}"><div class="plot-num" style="--pc:${P.flag}">${i + 1}</div><div class="row-main"><b>${P.name}</b><span>${P.perk}</span><span class="stats">${info}</span></div><div class="row-buy">${right}</div></div>`;
     }).join('');
@@ -250,13 +265,13 @@ const UI = {
   panel_gate() {
     const i = G.plotsOwned, P = PLOTS[i];
     if (!P) return { kicker: '', title: 'All plots owned', html: '<p class="note">You own every claim.</p>' };
-    const can = G.money >= P.price;
+    const lvlOk = gateLevel() >= PLOT_REQ[i], can = G.money >= P.price && lvlOk;
     return {
       kicker: `PLOT ${i + 1} FOR SALE`, title: P.name,
       html: `<div class="gate"><div class="gate-stats"><div><small>Ore value</small><b>x${P.valueMult}</b></div><div><small>Rock hardness</small><b>x${P.hard}</b></div><div><small>Ores appear</small><b>${Math.round((1 - P.depthScale) * 100)}% shallower</b></div></div>
         <p>${P.perk}. A fresh hole with its own elevator, its own rock and room for one Auto-Miner.</p>
         <div class="gate-buy"><div class="price big ${can ? '' : 'no'}">${money(P.price)}</div><button class="btn buy big" data-act="buyPlot" ${can ? '' : 'disabled'}>Buy Plot ${i + 1}</button></div>
-        ${can ? '' : `<p class="note">You need ${money(P.price - G.money)} more.</p>`}</div>`,
+        ${!lvlOk ? `<p class="note">${ICON.lock} This plot unlocks at <b>level ${PLOT_REQ[i]}</b>. You are level ${G.level}. Dig and finish contracts to level up.</p>` : can ? '' : `<p class="note">You need ${money(P.price - G.money)} more.</p>`}</div>`,
     };
   },
   panel_help() {
@@ -269,6 +284,8 @@ const UI = {
         <div><h3>Elevator</h3><p>Push the pad up or down to ride. Use <b>Surface</b> and <b>Deepest</b> for a quick trip. Dig the block beside the shaft to step out.</p></div>
         <div><h3>Menus</h3><p>The row of buttons opens materials, tools, shop, upgrades, plots, machines, sound, this guide and your save.</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
+        <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
+        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth trades your claim for Deep Crystals that power up every run.</p></div>
       </div>`,
     };
     return {
@@ -278,8 +295,10 @@ const UI = {
         <div><h3>Dig</h3><p>Hold the left mouse button on a block next to you, or walk into it. <kbd>S</kbd> digs down, <kbd>W</kbd> digs up.</p></div>
         <div><h3>Interact</h3><p><kbd>E</kbd> sells, opens shops, calls elevators, buys plots and installs machines.</p></div>
         <div><h3>Elevator</h3><p>Hold <kbd>W</kbd>/<kbd>S</kbd> to ride. <kbd>R</kbd> surface, <kbd>F</kbd> deepest. Dig the block on its left to step out.</p></div>
-        <div><h3>Menus</h3><p><kbd>I</kbd> materials · <kbd>Q</kbd> equipment · <kbd>B</kbd> shop · <kbd>U</kbd> upgrades · <kbd>N</kbd> machines · <kbd>P</kbd> plots · <kbd>1</kbd>-<kbd>9</kbd> quick equip · <kbd>M</kbd> mute</p></div>
+        <div><h3>Menus</h3><p><kbd>I</kbd> materials · <kbd>Q</kbd> equipment · <kbd>B</kbd> shop · <kbd>U</kbd> upgrades · <kbd>N</kbd> machines · <kbd>P</kbd> plots · <kbd>C</kbd> contracts · <kbd>G</kbd> rebirth · <kbd>L</kbd> level · <kbd>1</kbd>-<kbd>9</kbd> quick equip · <kbd>M</kbd> mute</p></div>
         <div><h3>The loop</h3><p>Dig, carry your haul to the Selling Stand, buy better tools, dig deeper, buy Plot 2, then save up for an Auto-Miner.</p></div>
+        <div><h3>Levels</h3><p>Every block gives XP. New tools, plots, Auto-Miners and higher upgrade limits unlock at set levels. Tap the level bar to see what's next.</p></div>
+        <div><h3>Contracts &amp; Rebirth</h3><p>The town has jobs for you (Contracts) with cash and XP rewards, plus a daily one. From level ${REBIRTH_LEVEL}, Rebirth trades your claim for Deep Crystals that power up every run.</p></div>
       </div>`,
     };
   },
@@ -352,6 +371,86 @@ const UI = {
         <p class="note">Up to ${NET_MAX} players per room. In a shared mine the whole team uses the host's money and upgrades; your own save waits for you.${N.env === 'web' ? ' Public rooms can take a few seconds to show up.' : ''}</p>`,
     };
   },
+  /* ---------------- contracts ---------------- */
+  contractCard(c) {
+    const N = CONTRACT_NPC[c.npc], pct = clamp(c.have / c.n, 0, 1);
+    const prog = c.kind === 'sell' ? `${money(Math.min(c.have, c.n))} / ${money(c.n)}` : `${fmtNum(Math.min(c.have, c.n))} / ${fmtNum(c.n)}${c.kind === 'deep' ? ' m' : ''}`;
+    const swapWait = Math.ceil(120 - (G.stats.playTime - G.skipT));
+    const btn = c.done ? `<button class="btn buy" data-act="claimC" data-arg="${c.id}">Claim</button>`
+      : c.daily ? '<span class="tag">New one every day</span>'
+        : `<button class="btn ghost" data-act="skipC" data-arg="${c.id}" ${swapWait > 0 ? 'disabled' : ''}>${swapWait > 0 ? `Swap in ${swapWait}s` : 'Swap'}</button>`;
+    const img = c.kind === 'ore' && MAT[c.mat] ? `<img src="${Icons.mat(MAT[c.mat].index)}" alt="">` : `<div class="npc-face" style="--nc:${N.color}">${N.name[0]}</div>`;
+    return `<div class="row contract${c.done ? ' done' : ''}${c.daily ? ' daily' : ''}">${img}<div class="row-main">
+        <small class="c-from">${c.daily ? 'DAILY CONTRACT · ' : ''}${N.name} the ${N.role}</small>
+        <b>${this.contractTitle(c)}</b><span>${Progress.line(c)}</span>
+        <div class="c-bar"><i style="width:${pct * 100}%"></i><em>${c.done ? 'Done!' : prog}</em></div>
+        <span class="stats">Reward: <b class="c-cash">${money(c.cash)}</b> · <b class="c-xp">${fmtNum(c.xp)} XP</b>${c.cr ? ` · <b class="c-cr">${c.cr} Deep Crystal</b>` : ''}</span>
+      </div><div class="row-buy">${btn}</div></div>`;
+  },
+  contractTitle(c) { return escapeHtml(Progress.title(c)); },
+  panel_contracts() {
+    const daily = G.daily && G.daily.c ? this.contractCard(G.daily.c) : '<p class="note">You finished today\'s daily contract. A new one arrives tomorrow.</p>';
+    return {
+      kicker: 'TOWN JOBS', title: 'Contracts',
+      html: `<h3 style="margin-top:0">Daily</h3><div class="rows">${daily}</div>
+        <h3>Open contracts</h3><div class="rows">${G.contracts.map((c) => this.contractCard(c)).join('')}</div>
+        <p class="note">Finish a contract, then claim it here for cash and XP. Don't like one? Swap it (once every 2 minutes). Contracts finished: ${fmtNum(G.cDone)}.</p>`,
+    };
+  },
+
+  /* ---------------- levels ---------------- */
+  panel_level() {
+    const L = G.level, need = xpNeed(L), pct = L >= MAX_LEVEL ? 1 : clamp(G.xp / need, 0, 1);
+    const rows = [];
+    for (let l = L + 1; l <= MAX_LEVEL && rows.length < 10; l++) {
+      const u = Progress.unlocksAt(l);
+      if (!u.length) continue;
+      rows.push(`<div class="lv-row"><div class="lv-num">${l}</div><div>${u.map((n) => `<b>${escapeHtml(n)}</b>`).join(' · ')}</div></div>`);
+    }
+    return {
+      kicker: 'YOUR MINER', title: `Level ${L}${L >= MAX_LEVEL ? ' (max)' : ''}`,
+      html: `<div class="lv-head"><div class="lv-big">${L}</div><div class="lv-info"><div class="c-bar big"><i style="width:${pct * 100}%"></i><em>${L >= MAX_LEVEL ? 'Max level!' : `${fmtNum(Math.floor(G.xp))} / ${fmtNum(need)} XP`}</em></div>
+          <p class="note" style="margin:6px 0 0">Every block you dig gives XP. Ores, deeper plots and new discoveries give more. Auto-Miners give a little too, and contracts give a lot.</p></div></div>
+        <h3>Coming up</h3><div class="lv-list">${rows.join('') || '<p class="note">Everything is unlocked!</p>'}</div>
+        <p class="note">Every level also raises how far you can upgrade at the Upgrade Station and the Workshop.</p>`,
+    };
+  },
+
+  /* ---------------- rebirth ---------------- */
+  panel_rebirth(opts) {
+    const st = Progress.rebirthState();
+    const rows = Object.entries(CRYSTAL_UPS).map(([k, u]) => {
+      const l = crystalLvl(k), max = l >= u.max, cost = crystalCost(k, l), can = G.crystals >= cost;
+      const btn = max ? '<span class="tag good">Maxed</span>' : `<div class="price cr ${can ? '' : 'no'}">${ICON.gem} ${fmtNum(cost)}</div><button class="btn buy cr" data-act="buyCr" data-arg="${k}" ${can ? '' : 'disabled'}>Buy</button>`;
+      return `<div class="row"><div class="up-badge cr">${ICON.gem}<b>${l}</b></div><div class="row-main"><b>${u.name}</b><span>${u.desc}</span><span class="stats">Now: ${u.fmt(l)}${max ? '' : ` → <b>${u.fmt(l + 1)}</b>`}</span></div><div class="row-buy">${btn}</div></div>`;
+    }).join('');
+    const go = st.ok
+      ? (opts.confirmRebirth
+        ? `<p class="rb-warn">Your money, tools, upgrades, plots, Auto-Miners and level start over. You keep your crystals, crystal upgrades and stats. Sure?</p><div class="gate-buy"><button class="btn danger big" data-act="rebirthYes">Yes, rebirth for ${fmtNum(st.cr)} crystals</button><button class="btn ghost" data-act="open" data-arg="rebirth">Not yet</button></div>`
+        : `<div class="gate-buy"><button class="btn buy big cr" data-act="rebirth">Rebirth for +${fmtNum(st.cr)} Deep Crystals</button></div>`)
+      : `<p class="note" style="text-align:center">${ICON.lock} ${escapeHtml(st.why)}</p>`;
+    const next = Math.pow(st.cr + 1, 3) * 1e9;
+    return {
+      kicker: G.rebirths ? `REBIRTHS: ${G.rebirths}` : 'START OVER, STRONGER', title: 'Rebirth',
+      html: `<div class="rb-top"><div><small>Your Deep Crystals</small><b class="cr-big">${ICON.gem} ${fmtNum(G.crystals)}</b></div><div><small>Rebirth now and get</small><b class="cr-big soft">+${fmtNum(st.cr)}</b><small>Next crystal at ${money(next)} earned this run (now ${money(G.runEarned)})</small></div></div>
+        <p class="note">Sell your whole claim and start again from 0$. You get Deep Crystals for everything you earned this run. They buy permanent power that makes every run faster. Needs level ${REBIRTH_LEVEL}.</p>
+        ${go}
+        <h3>Crystal Shop</h3><div class="rows">${rows}</div>
+        <p class="note">Crystal upgrades are yours forever. Head Start and Veteran kick in on your next rebirth. You can also get a crystal from each daily contract.</p>`,
+    };
+  },
+
+  /* ---------------- the 5-minute bonus ---------------- */
+  panel_bonus() {
+    const b = Progress.bonusInfo || { amount: 0, made: 0 };
+    return {
+      kicker: 'SURPRISE!', title: '5 minutes of digging!',
+      html: `<div class="bonus"><small>Here's a welcome gift from the town</small><b>+${money(b.amount)}</b>
+        <p>That's almost as much as a good miner earns in their first 5 minutes. Spend it on a better tool or an upgrade!</p></div>
+        <div class="gate-buy"><button class="btn buy big" data-act="close">Thanks!</button></div>`,
+    };
+  },
+
   panel_welcome(opts) {
     const r = this.welcome || { blocks: 0, value: 0, secs: 0 };
     return {
@@ -428,6 +527,13 @@ const UI = {
     if (this.last.mflash !== fl) { this.last.mflash = fl; this.el['money-val'].classList.toggle('spent', fl); }
     let bag = 0; for (const k in G.inv) bag += G.inv[k].v;
     this.set('bag-val', money(bag));
+    // level, XP and crystals
+    this.set('lvl-val', `LV ${G.level}`);
+    const xpw = `${G.level >= MAX_LEVEL ? 100 : clamp((G.xp / xpNeed(G.level)) * 100, 0, 100).toFixed(1)}%`;
+    if (this.last.xpw !== xpw) { this.last.xpw = xpw; this.el['xp-fill'].style.width = xpw; }
+    this.set('cr-val', G.crystals > 0 ? fmtNum(G.crystals) : '');
+    const rd = Progress.ready();
+    if (this.last.rd !== rd) { this.last.rd = rd; this.el['ct-badge'].hidden = !rd; this.el['ct-badge'].textContent = rd; }
     // depth
     const P = Player, depthRow = P.inElev >= 0 ? Math.max(0, Math.round(Elevators.cars[P.inElev].y) + 1) : Math.max(0, Math.floor(P.y / TILE));
     this.set('depth-val', fmtNum(depthRow));

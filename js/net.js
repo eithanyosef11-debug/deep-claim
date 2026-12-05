@@ -13,7 +13,7 @@
 
 const NET_MAX = 4;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 5;
+const GAME_VER = 6;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
 
@@ -189,7 +189,7 @@ const Net = {
   stashedSave() {
     // money, tools and upgrades belong to the team while you visit: your own stay exactly as you left them
     const s = JSON.parse(JSON.stringify(this.stash));
-    for (const k of ['discovered', 'stats', 'settings', 'time']) s[k] = JSON.parse(JSON.stringify(G[k]));
+    for (const k of ['discovered', 'stats', 'settings', 'time', ...PERSONAL_KEYS]) s[k] = JSON.parse(JSON.stringify(G[k]));
     // the backpack was the team's too: yours comes back as you left it
     s.offlineFrom = this.stash.offlineFrom || this.stashAt;
     s.savedAt = Date.now();
@@ -318,7 +318,7 @@ const Net = {
     for (const peer in this.txSeen) if (this.remotes.has(peer)) ak['p_' + peer] = this.txSeen[peer];
     const ab = {};
     for (const m of G.machines) if (m.state === 'away' && m.by) ab[m.id] = 'p_' + m.by;
-    return { m: Math.floor(G.money), up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, ab, iv: this.invText(G.inv), ml: this.machList() };
+    return { m: Math.floor(G.money), lv: G.level, up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, ab, iv: this.invText(G.inv), ml: this.machList() };
   },
 
   /* ---------------- room peers ---------------- */

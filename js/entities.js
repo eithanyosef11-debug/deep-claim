@@ -444,7 +444,7 @@ const Machines = {
       if (c < 0) break;
       t += Math.max(0.12, World.blockHP(m.plot, c, r) / dps) + 0.22;
       if (t > seconds) break;
-      const res = Game.collect(m.plot, c, r);
+      const res = Game.collect(m.plot, c, r, 'machine');
       blocks++; value += res.value;
     }
     m.y = pl.clearedTo * TILE; m.mined += blocks; m.earned += value;

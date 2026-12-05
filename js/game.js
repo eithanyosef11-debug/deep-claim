@@ -15,6 +15,9 @@ function freshState() {
     stats: { blocks: 0, playTime: 0, deepest: -1, sold: 0 },
     settings: { mute: false, vol: 0.7, haptics: true },
     time: 0.12, clock: 0, slowmo: 0, nav: null, started: false,
+    level: 1, xp: 0, crystals: 0, rebirths: 0, runEarned: 0,
+    cu: { value: 0, power: 0, xp: 0, machines: 0, luck: 0, broker: 0, start: 0, level: 0 },
+    contracts: [], daily: null, cDone: 0, cId: 0, skipT: -999, bonus: 0, bonusFrom: 0,
   };
 }
 let G = freshState();
@@ -23,7 +26,7 @@ let G = freshState();
 const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'interact', KeyI: 'inventory', KeyQ: 'equipment', KeyB: 'shop',
-  KeyU: 'upgrades', KeyN: 'workshop', KeyP: 'plots', KeyM: 'mute', KeyH: 'help', KeyO: 'online', Escape: 'escape', KeyR: 'surface', KeyF: 'deepest', Tab: 'inventory',
+  KeyU: 'upgrades', KeyN: 'workshop', KeyP: 'plots', KeyM: 'mute', KeyH: 'help', KeyO: 'online', KeyC: 'contracts', KeyG: 'rebirth', KeyL: 'level', Escape: 'escape', KeyR: 'surface', KeyF: 'deepest', Tab: 'inventory',
 };
 const Input = {
   keys: {}, pressedSet: new Set(), digits: [],
@@ -80,6 +83,7 @@ const Save = {
       })),
       player: { x: Player.x, y: Player.y, inElev: Player.inElev, facing: Player.facing },
       cars: Elevators.cars.map((c) => Math.round(c.target !== null ? c.target : c.y)),
+      ...Progress.save(),
     };
   },
   apply(d) {
@@ -98,6 +102,7 @@ const Save = {
     if (d.discovered) for (const k in d.discovered) if (MAT[k]) G.discovered[k] = 1;
     if (d.stats) Object.assign(G.stats, d.stats);
     if (d.settings) Object.assign(G.settings, d.settings);
+    Progress.load(d, G);
     G.time = num(d.time, 0.12) % 1;
     World.load(d.plots);
     World.setLuck(G.up.luck);
@@ -311,6 +316,7 @@ const Game = {
       G.time = (G.time + total / DAY_LENGTH) % 1;
       G.stats.playTime += total;
       Net.update(Math.min(total, 1));
+      Progress.update(total, true);
       // effects nobody can see would just pile up
       FX.list.length = 0; FX.items.length = 0;
       this.autosaveT -= total;
@@ -348,6 +354,7 @@ const Game = {
     Machines.update(dt);
     NPCs.update(dt);
     Net.update(raw);
+    Progress.update(raw);
     this.interaction = this.findInteraction();
     if (Input.pressed('interact') && this.interaction && !UI.isPanelOpen()) this.interaction.act();
     FX.update(dt);
@@ -365,7 +372,7 @@ const Game = {
   },
   handleKeys() {
     if (Input.pressed('escape')) { if (UI.panel) UI.close(); else UI.open('settings'); }
-    ['inventory', 'equipment', 'shop', 'upgrades', 'workshop', 'plots', 'help', 'online'].forEach((k) => { if (Input.pressed(k)) UI.toggle(k); });
+    ['inventory', 'equipment', 'shop', 'upgrades', 'workshop', 'plots', 'help', 'online', 'contracts', 'rebirth', 'level'].forEach((k) => { if (Input.pressed(k)) UI.toggle(k); });
     if (Input.pressed('mute')) this.toggleMute();
     for (const d of Input.digits) { const owned = G.tools.slice().sort((a, b) => a - b); if (owned[d - 1] !== undefined) this.equip(owned[d - 1]); }
   },
@@ -389,7 +396,7 @@ const Game = {
     R.addShake(cont ? 0.01 : 0.03 + hard * 0.05);
     R.lastHit = { tx: World.hole0(p) + c, ty: r, t: G.clock };
   },
-  collect(p, c, r) {
+  collect(p, c, r, src = 'machine') {
     const mi = World.matAt(p, c, r), m = MATERIALS[mi], value = World.blockValue(p, c, r);
     World.setDug(p, c, r);
     Net.onBreak(p, c, r);
@@ -400,11 +407,12 @@ const Game = {
     if (r > G.stats.deepest) G.stats.deepest = r;
     const first = !G.discovered[m.id];
     if (first) G.discovered[m.id] = 1;
+    Progress.onBlock(m, p, r, src);
     return { m, value, first };
   },
   breakBlock(p, c, r, source, machine) {
     const fillerCol = MATERIALS[World.fillerAt(p, c, r)].c3;
-    const res = this.collect(p, c, r), m = res.m;
+    const res = this.collect(p, c, r, source), m = res.m;
     const cx = (World.hole0(p) + c + 0.5) * TILE, cy = (r + 0.5) * TILE;
     const byPlayer = source === 'player';
     if (R.isVisible(cx, cy, 160)) {
@@ -432,6 +440,7 @@ const Game = {
     return res;
   },
   discover(m, source, cx, cy) {
+    Progress.onDiscover(m);
     UI.discovery(m, source === 'machine');
     if (source === 'player') Touch.buzz([30, 40, 70]);
     Sfx.discover(m.rarity);
@@ -459,9 +468,10 @@ const Game = {
     const total = entries.reduce((s, [, e]) => s + e.v, 0);
     if (total <= 0) { NPCs.say('merchant', 'Your backpack is empty! Go dig something up.'); Sfx.deny(); return; }
     const pieces = entries.reduce((s, [, e]) => s + e.n, 0);
-    const payout = Math.floor(total * (1 + 0.1 * G.up.market));
+    const payout = Math.floor(total * sellMult());
     G.inv = {};
-    G.money += payout; G.totalEarned += payout; G.stats.sold++;
+    G.money += payout; G.totalEarned += payout; G.runEarned += payout; G.stats.sold++;
+    Progress.onSell(payout);
     if (Net.teamGuest()) Net.teamTx('sell', '', payout); // sells the team's backpack into the team's money
     const record = payout > G.bestSale && G.stats.sold > 1;
     if (payout > G.bestSale) G.bestSale = payout;
@@ -514,6 +524,7 @@ const Game = {
   buyTool(i, btn) {
     const T = TOOLS[i];
     if (G.tools.includes(i)) { this.equip(i); return; }
+    if (gateLevel() < TOOL_REQ[i]) { Sfx.deny(); UI.toast(`${T.name} unlocks at level ${TOOL_REQ[i]}.`, 'warn'); return; }
     if (!this.atBuilding('shop')) { UI.toast('Visit the Equipment Shop to buy tools.', 'warn'); return; }
     if (!this.spend(T.price)) return;
     G.tools.push(i); G.equipped = i;
@@ -530,6 +541,7 @@ const Game = {
   buyUpgrade(k, btn) {
     const u = UPGRADES[k], lvl = G.up[k];
     if (lvl >= u.max) return;
+    if (lvl >= upgradeCap(k)) { Sfx.deny(); UI.toast(`Reach level ${upgradeCapLevel(k, lvl)} to upgrade ${u.name} further.`, 'warn'); return; }
     const where = u.where;
     if (!this.atBuilding(where)) { UI.toast(`Visit the ${BUILDINGS[where].name} to buy this.`, 'warn'); return; }
     if (!this.spend(upgradeCost(k, lvl))) return;
@@ -543,6 +555,7 @@ const Game = {
   },
   buyMachine(btn, mk = 0) {
     const n = clamp(mk | 0, 0, MACHINE_MODELS.length - 1);
+    if (!machineLevelOk(n)) { Sfx.deny(); UI.toast(`${MACHINE_MODELS[n].name} unlocks at level ${MACH_REQ[n]}.`, 'warn'); return; }
     if (!machineUnlocked(n)) { Sfx.deny(); UI.toast(`Own a ${MACHINE_MODELS[n - 1].name} first.`, 'warn'); return; }
     if (!this.atBuilding('workshop')) { UI.toast('Visit the Machine Workshop to buy Auto-Miners.', 'warn'); return; }
     if (!this.spend(machinePrice(n))) return;
@@ -611,6 +624,7 @@ const Game = {
   buyPlot(btn) {
     const i = G.plotsOwned, P = PLOTS[i];
     if (!P) return;
+    if (gateLevel() < PLOT_REQ[i]) { Sfx.deny(); UI.toast(`${P.name} unlocks at level ${PLOT_REQ[i]}.`, 'warn'); return; }
     if (!this.spend(P.price)) return;
     G.plotsOwned++;
     if (Net.teamGuest()) Net.teamTx('plot', '', P.price, i);
@@ -688,14 +702,14 @@ const Game = {
     } else if (kind === 'sell') {
       let total = 0; for (const k in G.inv) total += G.inv[k].v;
       if (!(total > 0)) return;
-      const payout = Math.floor(total * (1 + 0.1 * G.up.market));
-      G.inv = {}; G.money += payout; G.totalEarned += payout; G.stats.sold++;
+      const payout = Math.floor(total * sellMult());
+      G.inv = {}; G.money += payout; G.totalEarned += payout; G.runEarned += payout; G.stats.sold++;
       if (payout > G.bestSale) G.bestSale = payout;
       Sfx.coin(3);
       UI.toast(`${who} sold the team's backpack for ${money(payout)}!`, 'good');
     } else if (kind === 'earn') {
       if (!(amt > 0 && isFinite(amt))) return;
-      G.money += amt; G.totalEarned += amt;
+      G.money += amt; G.totalEarned += amt; G.runEarned += amt;
       UI.toast(`${who} sold for ${money(amt)}!`, 'good');
     } else if (kind === 'up') {
       const u = UPGRADES[arg];
@@ -767,7 +781,7 @@ const Game = {
     if (surf) {
       if (this.atBuilding('sell')) {
         let bag = 0; for (const k in G.inv) bag += G.inv[k].v;
-        return { text: bag > 0 ? `Sell everything for ${money(bag * (1 + 0.1 * G.up.market))}` : 'Sell materials (backpack empty)', act: () => this.sell(), wx: (BUILDINGS.sell.x + 2) * TILE, wy: -300 };
+        return { text: bag > 0 ? `Sell everything for ${money(bag * sellMult())}` : 'Sell materials (backpack empty)', act: () => this.sell(), wx: (BUILDINGS.sell.x + 2) * TILE, wy: -300 };
       }
       if (this.atBuilding('shop')) return { text: 'Browse the Equipment Shop', act: () => { UI.open('shop'); NPCs.say('smith', pick(NPCS_GREET.smith)); }, wx: (BUILDINGS.shop.x + 2.5) * TILE, wy: -340 };
       if (this.atBuilding('workshop')) return { text: 'Enter the Machine Workshop', act: () => { UI.open('workshop'); NPCs.say('engineer', pick(NPCS_GREET.engineer)); }, wx: (BUILDINGS.workshop.x + 3) * TILE, wy: -330 };
@@ -775,7 +789,7 @@ const Game = {
       if (G.plotsOwned < PLOT_COUNT) {
         const gx = World.x0(G.plotsOwned) * TILE;
         if (Math.abs(P.x - gx) < 1.7 * TILE) {
-          return { text: `Buy Plot ${G.plotsOwned + 1} for ${money(PLOTS[G.plotsOwned].price)}`, act: () => UI.open('gate'), wx: gx + 52, wy: -170 };
+          return { text: gateLevel() < PLOT_REQ[G.plotsOwned] ? `Plot ${G.plotsOwned + 1} unlocks at level ${PLOT_REQ[G.plotsOwned]}` : `Buy Plot ${G.plotsOwned + 1} for ${money(PLOTS[G.plotsOwned].price)}`, act: () => UI.open('gate'), wx: gx + 52, wy: -170 };
         }
       }
       for (let p = 0; p < G.plotsOwned; p++) {

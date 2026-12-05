@@ -116,13 +116,14 @@ const upgradeCost = (key, level) => Math.floor(UPGRADES[key].base * Math.pow(UPG
 /* ---------- formulas ---------- */
 const hpDepthFactor = (r) => Math.pow(1 + r / 40, 1.25);
 const valueDepthFactor = (r) => 1 + r / 150;
-const toolDamage = (toolIdx, strength) => TOOLS[toolIdx].power * (1 + 0.15 * strength);
+const toolDamage = (toolIdx, strength) => TOOLS[toolIdx].power * (1 + 0.15 * strength) * (1 + 0.2 * crystalLvl('power'));
 const toolDps = (toolIdx, strength) => toolDamage(toolIdx, strength) * TOOLS[toolIdx].rate;
-const machineDps = (mk, overdrive) => MACHINE_MODELS[Math.min(mk, MACHINE_MODELS.length - 1)].dps * (1 + 0.25 * overdrive);
+const machineDps = (mk, overdrive) => MACHINE_MODELS[Math.min(mk, MACHINE_MODELS.length - 1)].dps * (1 + 0.25 * overdrive) * (1 + 0.3 * crystalLvl('machines'));
 /* every model can be bought any number of times; each copy you already own makes the next one 25% pricier */
 const machinesOwned = (mk) => (typeof Net !== 'undefined' && Net.teamGuest() ? Net.teamMachines(mk) : G.machines.filter((m) => m.mk === mk).length);
 const machinePrice = (mk, owned = machinesOwned(mk)) => Math.floor(MACHINE_MODELS[mk].price * Math.pow(1.25, owned));
 const machineUnlocked = (mk) => mk === 0 || machinesOwned(mk - 1) > 0;
+const machineLevelOk = (mk) => gateLevel() >= MACH_REQ[mk];
 
 /* ---------- NPCs ---------- */
 const NPC_TIPS = [
@@ -135,6 +136,9 @@ const NPC_TIPS = [
   'Each plot has its own rock. Copper Canyon is full of copper!',
   'A new plot costs less than an Auto-Miner. Expand first, automate later.',
   'Strength Training makes any tool hit harder.',
+  'Every block you dig gives XP. Levels unlock new tools, plots and machines.',
+  'Mabel, Bruno, Dex and Prof. Ida all have contracts for you. Press C!',
+  'Rebirth trades your claim for Deep Crystals. They make every run faster.',
   'Your backpack has no limit, but cash only comes from the Selling Stand.',
   "Prospector's Luck makes ore veins more common everywhere.",
   'Harder rock takes more swings. A better tool fixes that.',
