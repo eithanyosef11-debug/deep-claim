@@ -1,6 +1,6 @@
 'use strict';
 /* ==========================================================================
-   Deep Claim — online rooms for up to 4 players.
+   Deep Claim — online rooms for up to 5 players.
    Anyone can host. A public room shows in everyone's list; a private room
    is joined with its 5-letter code. The host picks the mode:
    - SHARED MINE: everyone digs in the host's claim together.
@@ -11,11 +11,11 @@
    tool, dug cells, machines) as presence; nothing is stored on a server.
    ========================================================================== */
 
-const NET_MAX = 4;
+const NET_MAX = 5;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 10;
+const GAME_VER = 11;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a'];
+const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a', '#c38bff'];
 
 const Net = {
   room: null, nr: null, state: 'off', msg: '',
