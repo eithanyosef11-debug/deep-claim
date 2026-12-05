@@ -539,7 +539,7 @@ const UI = {
     if (this.last.xpw !== xpw) { this.last.xpw = xpw; this.el['xp-fill'].style.width = xpw; }
     this.set('cr-val', G.crystals > 0 ? fmtNum(G.crystals) : '');
     const rd = Progress.ready();
-    if (this.last.rd !== rd) { this.last.rd = rd; this.el['ct-badge'].hidden = !rd; this.el['ct-badge'].textContent = rd; }
+    if (this.last.rd !== rd) { this.last.rd = rd; this.el['ct-badge'].hidden = !rd; this.el['ct-badge'].textContent = rd; this.el['ct-badge'].parentNode.classList.toggle('alert', rd > 0); }
     // depth
     const P = Player, depthRow = P.inElev >= 0 ? Math.max(0, Math.round(Elevators.cars[P.inElev].y) + 1) : Math.max(0, Math.floor(P.y / TILE));
     this.set('depth-val', fmtNum(depthRow));
@@ -574,7 +574,7 @@ const UI = {
     }
     // elevator UI
     const inE = P.inElev >= 0;
-    if (this.last.inE !== inE) { this.last.inE = inE; this.el['elevator-ui'].hidden = !inE; document.getElementById('game').classList.toggle('riding', inE); }
+    if (this.last.inE !== inE) { this.last.inE = inE; this.el['elevator-ui'].hidden = !inE;  }
     if (inE) {
       const c = Elevators.cars[P.inElev], max = Math.max(1, World.plots[P.inElev].maxDug + 1);
       this.set('ev-depth', fmtNum(Math.max(0, Math.round(c.y) + 1)));

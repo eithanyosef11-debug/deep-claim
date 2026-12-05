@@ -255,49 +255,47 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 #cr-val:not(:empty)::before { content: '\25C6 '; color: #c06bff; }
 .hb { position: relative; }
 
-/* side docks: every menu in reach, split by what it's about (your gear on the left, your claim on the right) */
-.dock { position: absolute; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
-#dock-l { left: calc(env(safe-area-inset-left, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 176px); }
-#dock-r { right: calc(env(safe-area-inset-right, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 132px); }
-.db { position: relative; width: 76px; padding: 8px 4px 7px; display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 14px; border: 1px solid var(--steel-line);
-  background: linear-gradient(180deg, rgba(42,52,69,.95), rgba(19,25,34,.95)); color: var(--text); font: 900 11px/1 var(--font-ui); letter-spacing: .03em; cursor: pointer;
-  box-shadow: 0 6px 16px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08); transition: transform .15s, border-color .15s, box-shadow .15s, background .15s; }
-.db svg { width: 24px; height: 24px; padding: 8px; box-sizing: content-box; border-radius: 12px; color: #fff; stroke-width: 2.3;
-  background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--dc) 70%, #fff), var(--dc) 58%, color-mix(in srgb, var(--dc) 55%, #000));
-  box-shadow: 0 0 14px color-mix(in srgb, var(--dc) 40%, transparent), inset 0 -3px 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.35); transition: transform .2s; }
-.db::before { content: ''; position: absolute; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--dc); box-shadow: 0 0 8px var(--dc); opacity: .85; }
-#dock-l .db::before { left: -2px; }
-#dock-r .db::before { right: -2px; }
-.db kbd { position: absolute; top: 5px; right: 5px; font-size: 9px; height: 1.5em; min-width: 1.5em; box-shadow: none; opacity: .7; }
-.db .badge { top: -7px; right: auto; left: -7px; }
-.db:hover { border-color: var(--dc); background: linear-gradient(180deg, color-mix(in srgb, var(--dc) 18%, #2a3445), rgba(19,25,34,.96)); box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 20px color-mix(in srgb, var(--dc) 35%, transparent); }
-#dock-l .db:hover { transform: translateX(4px); }
-#dock-r .db:hover { transform: translateX(-4px); }
-.db:hover svg { transform: scale(1.08) rotate(-4deg); }
-.db:active { transform: scale(.94) !important; }
-.db.on { border-color: var(--dc); box-shadow: 0 0 0 1px var(--dc), 0 0 22px color-mix(in srgb, var(--dc) 45%, transparent); }
-.riding #dock-r { display: none; }
-#hud-machines { max-height: max(110px, calc(100vh - 590px)); }
+/* menu buttons: one chunky 3x3 grid on the left, game-style (bright fill, thick outline, glossy top, 3D press) */
+#dock { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 12px); top: calc(env(safe-area-inset-top, 0px) + 176px); display: grid; grid-template-columns: repeat(3, 78px); gap: 12px 10px; z-index: 2; }
+.db { --ink: #10131a; position: relative; width: 78px; height: 78px; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 18px; border: 3px solid var(--ink); cursor: pointer; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dc) 62%, #fff) 0%, var(--dc) 42%, color-mix(in srgb, var(--dc) 72%, #000) 100%);
+  box-shadow: 0 5px 0 var(--ink), 0 9px 16px rgba(0,0,0,.45), inset 0 -6px 0 rgba(0,0,0,.2), inset 0 2px 0 rgba(255,255,255,.5);
+  transition: transform .14s cubic-bezier(.3,1.7,.5,1), box-shadow .14s, filter .14s; }
+.db::after { content: ''; position: absolute; left: 7px; right: 7px; top: 4px; height: 36%; border-radius: 12px 12px 22px 22px; background: linear-gradient(180deg, rgba(255,255,255,.6), rgba(255,255,255,.05)); pointer-events: none; }
+.db svg { position: relative; z-index: 1; width: 34px; height: 34px; color: #fff; stroke-width: 2.7;
+  filter: drop-shadow(0 2px 0 var(--ink)) drop-shadow(1.2px 0 0 var(--ink)) drop-shadow(-1.2px 0 0 var(--ink)) drop-shadow(0 -1.2px 0 var(--ink)); }
+.db span { position: relative; z-index: 1; font: 14px/1 var(--font-display); letter-spacing: .02em;
+  text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink), 1.5px 1.5px var(--ink), -1.5px 1.5px var(--ink), 1.5px -1.5px var(--ink), -1.5px -1.5px var(--ink), 0 3.5px 0 var(--ink); }
+.db kbd { position: absolute; z-index: 2; top: -8px; right: -8px; font-size: 10px; height: 1.7em; min-width: 1.7em; border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.db .badge { z-index: 3; top: -10px; right: auto; left: -10px; border: 2px solid var(--ink); }
+.db:hover { transform: translateY(-4px) scale(1.07) rotate(-3deg); filter: brightness(1.1) saturate(1.1); box-shadow: 0 8px 0 var(--ink), 0 14px 22px rgba(0,0,0,.45), inset 0 -6px 0 rgba(0,0,0,.2), inset 0 2px 0 rgba(255,255,255,.5); }
+.db:nth-child(even):hover { transform: translateY(-4px) scale(1.07) rotate(3deg); }
+.db:active { transform: translateY(4px) scale(.97) !important; box-shadow: 0 1px 0 var(--ink), 0 3px 8px rgba(0,0,0,.4), inset 0 -3px 0 rgba(0,0,0,.2), inset 0 2px 0 rgba(255,255,255,.5); }
+.db.on { box-shadow: 0 5px 0 var(--ink), 0 0 0 3px #fff, 0 0 26px color-mix(in srgb, var(--dc) 80%, transparent), inset 0 -6px 0 rgba(0,0,0,.2), inset 0 2px 0 rgba(255,255,255,.5); }
+.db.alert { animation: dbBounce 1.3s ease-in-out infinite; }
+@keyframes dbBounce { 0%, 60%, 100% { transform: translateY(0) rotate(0); } 70% { transform: translateY(-7px) rotate(-5deg); } 80% { transform: translateY(0) rotate(4deg); } 90% { transform: translateY(-3px) rotate(-2deg); } }
+@media (prefers-reduced-motion: reduce) { .db.alert { animation: none; } }
 @media (max-height: 780px) {
-  .dock { gap: 6px; }
-  .db { width: 66px; padding: 6px 3px 6px; gap: 4px; }
-  .db svg { width: 20px; height: 20px; padding: 6px; border-radius: 10px; }
-  #hud-machines { max-height: max(100px, calc(100vh - 520px)); }
+  #dock { grid-template-columns: repeat(3, 66px); gap: 10px 8px; }
+  .db { width: 66px; height: 66px; border-radius: 15px; }
+  .db svg { width: 28px; height: 28px; }
+  .db span { font-size: 12px; }
 }
-@media (max-height: 640px) {
-  .db span { display: none; }
-  .db kbd { display: none; }
+@media (max-height: 620px) {
+  #dock { grid-template-columns: repeat(3, 54px); }
+  .db { width: 54px; height: 54px; padding: 0; }
+  .db span, .db kbd { display: none; }
 }
 @media (max-width: 900px) { #hud-tool { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); } }
-/* phones: two small columns tucked between the corner plates and the thumb controls */
-.touch .dock { display: grid; grid-template-columns: repeat(2, 42px); gap: 5px; }
-.touch #dock-l { top: calc(env(safe-area-inset-top, 0px) + 139px); left: calc(env(safe-area-inset-left, 0px) + 10px); }
-.touch #dock-r { top: calc(env(safe-area-inset-top, 0px) + 100px); right: calc(env(safe-area-inset-right, 0px) + 10px); }
-.touch .db { width: 42px; padding: 5px 0; border-radius: 11px; }
+/* phones: the same grid, smaller, on the right between the depth plate and the Jump button */
+.touch #dock { left: auto; right: calc(env(safe-area-inset-right, 0px) + 10px); top: calc(env(safe-area-inset-top, 0px) + 100px); grid-template-columns: repeat(3, 40px); gap: 6px; }
+.touch .db { width: 40px; height: 40px; padding: 0; border-width: 2px; border-radius: 11px; box-shadow: 0 3px 0 var(--ink), inset 0 -3px 0 rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.5); }
+.touch .db::after { left: 4px; right: 4px; top: 3px; border-radius: 8px 8px 14px 14px; }
 .touch .db span, .touch .db kbd { display: none; }
-.touch .db svg { width: 18px; height: 18px; padding: 6px; }
-.touch .db:hover { transform: none; }
-.touch .db::before { display: none; }
+.touch .db svg { width: 22px; height: 22px; stroke-width: 2.6; }
+.touch .db:hover { transform: none; filter: none; }
+.touch .db .badge { top: -7px; left: -7px; min-width: 16px; height: 16px; font-size: 10px; line-height: 13px; }
 .badge { position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff4d5e; color: #fff; font: 900 11px/18px var(--font-ui); font-style: normal; box-shadow: 0 0 10px rgba(255,77,94,.7); animation: badgePop 1s ease-in-out infinite; }
 @keyframes badgePop { 50% { transform: scale(1.15); } }
 .tag.lock { background: rgba(255,210,63,.12); color: #ffd23f; }
@@ -556,19 +554,16 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
       </div>
     </div>
 
-    <nav id="dock-l" class="dock" aria-label="Your gear">
-      <button class="db" data-act="open" data-arg="inventory" data-icon="book" style="--dc:#2fd1b5"><span>Index</span><kbd>I</kbd></button>
-      <button class="db" data-act="open" data-arg="equipment" data-icon="pick" style="--dc:#ffb43a"><span>Tools</span><kbd>Q</kbd></button>
-      <button class="db" data-act="open" data-arg="shop" data-icon="shop" style="--dc:#ff7a3d"><span>Shop</span><kbd>B</kbd></button>
-      <button class="db" data-act="open" data-arg="upgrades" data-icon="up" style="--dc:#3dc7ff"><span>Upgrades</span><kbd>U</kbd></button>
-    </nav>
-
-    <nav id="dock-r" class="dock" aria-label="Your claim">
-      <button class="db" data-act="open" data-arg="plots" data-icon="map" style="--dc:#46d16a"><span>Plots</span><kbd>P</kbd></button>
-      <button class="db" data-act="open" data-arg="workshop" data-icon="gear" style="--dc:#5b8cff"><span>Machines</span><kbd>N</kbd></button>
-      <button class="db" data-act="open" data-arg="contracts" data-icon="scroll" style="--dc:#f2c23a"><span>Contracts</span><kbd>C</kbd><i class="badge" id="ct-badge" hidden>0</i></button>
-      <button class="db" data-act="open" data-arg="rebirth" data-icon="gem" style="--dc:#b26bff"><span>Rebirth</span><kbd>G</kbd></button>
-      <button class="db" data-act="open" data-arg="online" data-icon="users" style="--dc:#ff5ca8"><span>Friends</span><kbd>O</kbd></button>
+    <nav id="dock" aria-label="Menus">
+      <button class="db" data-act="open" data-arg="inventory" data-icon="book" style="--dc:#22c9ad"><span>Index</span><kbd>I</kbd></button>
+      <button class="db" data-act="open" data-arg="equipment" data-icon="pick" style="--dc:#ffa51f"><span>Tools</span><kbd>Q</kbd></button>
+      <button class="db" data-act="open" data-arg="shop" data-icon="shop" style="--dc:#ff6a2b"><span>Shop</span><kbd>B</kbd></button>
+      <button class="db" data-act="open" data-arg="upgrades" data-icon="up" style="--dc:#22b4ff"><span>Upgrades</span><kbd>U</kbd></button>
+      <button class="db" data-act="open" data-arg="plots" data-icon="map" style="--dc:#3cc95c"><span>Plots</span><kbd>P</kbd></button>
+      <button class="db" data-act="open" data-arg="workshop" data-icon="gear" style="--dc:#4f7dff"><span>Machines</span><kbd>N</kbd></button>
+      <button class="db" data-act="open" data-arg="contracts" data-icon="scroll" style="--dc:#f5c023"><span>Contracts</span><kbd>C</kbd><i class="badge" id="ct-badge" hidden>0</i></button>
+      <button class="db" data-act="open" data-arg="rebirth" data-icon="gem" style="--dc:#a85bff"><span>Rebirth</span><kbd>G</kbd></button>
+      <button class="db" data-act="open" data-arg="online" data-icon="users" style="--dc:#ff4f9e"><span>Friends</span><kbd>O</kbd></button>
     </nav>
 
     <div id="hud-bar" class="plate">
@@ -645,17 +640,17 @@ svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-widt
 </div>
 
 <div id="rotate" role="alert"><div class="phone"></div><b>Turn your phone sideways</b><p>Deep Claim plays in landscape so you can see more of the mine. Rotate your phone to keep digging.</p></div>
-<script src="js/util.js?v=9"></script>
-<script src="js/data.js?v=9"></script>
-<script src="js/world.js?v=9"></script>
-<script src="js/audio.js?v=9"></script>
-<script src="js/sprites.js?v=9"></script>
-<script src="js/particles.js?v=9"></script>
-<script src="js/entities.js?v=9"></script>
-<script src="js/render.js?v=9"></script>
-<script src="js/ui.js?v=9"></script>
-<script src="js/touch.js?v=9"></script>
-<script src="js/peerlink.js?v=9"></script>
-<script src="js/net.js?v=9"></script>
-<script src="js/progress.js?v=9"></script>
-<script src="js/game.js?v=9"></script>
+<script src="js/util.js?v=10"></script>
+<script src="js/data.js?v=10"></script>
+<script src="js/world.js?v=10"></script>
+<script src="js/audio.js?v=10"></script>
+<script src="js/sprites.js?v=10"></script>
+<script src="js/particles.js?v=10"></script>
+<script src="js/entities.js?v=10"></script>
+<script src="js/render.js?v=10"></script>
+<script src="js/ui.js?v=10"></script>
+<script src="js/touch.js?v=10"></script>
+<script src="js/peerlink.js?v=10"></script>
+<script src="js/net.js?v=10"></script>
+<script src="js/progress.js?v=10"></script>
+<script src="js/game.js?v=10"></script>
