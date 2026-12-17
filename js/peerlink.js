@@ -103,7 +103,10 @@ const PeerLink = {
   async room(name, asHost) {
     const hostId = PEER_NS + 'room-' + name;
     const states = new Map(), conns = new Map(), subs = new Set(), errs = new Set();
-    let me = null, peer = null, hostConn = null, left = false, snap = Object.freeze([]), pend = false;
+    let me = null, peer = null, hostConn = null, left = false, snap = Object.freeze([]), pend = false, kaT = null;
+    // "still here" every 2 s, on a timer (it keeps running with the window in the background,
+    // unlike the game loop): someone silent for 20 s has really gone
+    const KA_EVERY = 2000, KA_DEAD = 20000, seen = new Map();
     const merge = (obj, patch) => { for (const k in patch) { if (patch[k] === null) delete obj[k]; else obj[k] = patch[k]; } };
     const rebuild = () => {
       snap = Object.freeze([...states].map(([id, pr]) => Object.freeze({ peer: id, by: null, isMe: id === me, sameTab: id === me, kind: 'viewer', guest: false, presence: Object.freeze({ ...pr }), updatedAt: Date.now() })));
@@ -126,6 +129,7 @@ const PeerLink = {
           notify();
         });
         c.on('data', (d) => {
+          seen.set(c.peer, Date.now());
           if (!d || d.t !== 'p' || typeof d.patch !== 'object' || JSON.stringify(d.patch).length > 6000) return;
           const st = states.get(c.peer) || {}; merge(st, d.patch); states.set(c.peer, st);
           for (const [id, o] of conns) if (id !== c.peer && o.open) o.send({ t: 'p', peer: c.peer, patch: d.patch });
@@ -133,9 +137,21 @@ const PeerLink = {
         });
         const gone = () => { if (!conns.has(c.peer)) return; conns.delete(c.peer); states.delete(c.peer); for (const o of conns.values()) if (o.open) o.send({ t: 'bye', peer: c.peer }); notify(); };
         c.on('close', gone); c.on('error', gone);
+        c.gone = gone;
       });
-      peer.on('disconnected', () => { if (!left) try { peer.reconnect(); } catch (e) { /* ignore */ } });
-      peer.on('error', (e) => { if (e && e.type === 'network') fail('upstream_error'); });
+      kaT = setInterval(() => {
+        const now = Date.now();
+        for (const [id, o] of conns) {
+          if (o.open) try { o.send({ t: 'ka' }); } catch (e) { /* ignore */ }
+          if (now - (seen.get(id) || now) > KA_DEAD) { try { o.close(); } catch (e) { /* ignore */ } if (o.gone) o.gone(); }
+          else if (!seen.has(id)) seen.set(id, now);
+        }
+      }, KA_EVERY);
+      // losing the link to PeerJS's broker only stops NEW friends from finding the room:
+      // everyone already in talks to us directly, so keep the room open and keep retrying
+      const retry = () => { if (left || peer.destroyed || !peer.disconnected) return; try { peer.reconnect(); } catch (e) { /* ignore */ } setTimeout(retry, 5000); };
+      peer.on('disconnected', () => setTimeout(retry, 500));
+      peer.on('error', () => setTimeout(retry, 2000));
     } else {
       peer = PeerLink.newPeer();
       await PeerLink.opened(peer).catch((e) => { try { peer.destroy(); } catch (e2) { /* ignore */ } throw e; });
@@ -146,7 +162,9 @@ const PeerLink = {
         hostConn = peer.connect(hostId, { serialization: 'json', reliable: true });
         hostConn.on('open', () => { clearTimeout(t); res(); });
       }).catch((e) => { try { peer.destroy(); } catch (e2) { /* ignore */ } throw e; });
+      seen.set(hostId, Date.now());
       hostConn.on('data', (d) => {
+        seen.set(hostId, Date.now());
         if (!d) return;
         if (d.t === 'all' && Array.isArray(d.list)) { for (const [id, pr] of d.list) if (id !== me && pr && typeof pr === 'object') states.set(id, pr); }
         else if (d.t === 'p' && d.peer && d.peer !== me && typeof d.patch === 'object') { const st = states.get(d.peer) || {}; merge(st, d.patch); states.set(d.peer, st); }
@@ -157,6 +175,10 @@ const PeerLink = {
       // guests hear the host as the peer whose id is the room's
       const lost = () => { if (left) return; states.delete(hostId); notify(); fail('host_left'); };
       hostConn.on('close', lost); hostConn.on('error', lost);
+      kaT = setInterval(() => {
+        if (hostConn.open) try { hostConn.send({ t: 'ka' }); } catch (e) { /* ignore */ }
+        if (Date.now() - seen.get(hostId) > KA_DEAD) { clearInterval(kaT); lost(); }
+      }, KA_EVERY);
     }
     notify();
 
@@ -173,7 +195,7 @@ const PeerLink = {
       peers() { return snap; },
       onPeers(fn, onErr) { subs.add(fn); if (onErr) errs.add(onErr); setTimeout(() => { rebuild(); fn({ peers: snap, joined: [], left: [], updated: [] }); }, 0); return () => { subs.delete(fn); if (onErr) errs.delete(onErr); }; },
       connected() { return !left && !!peer && !peer.disconnected; },
-      leave() { left = true; subs.clear(); errs.clear(); try { peer.destroy(); } catch (e) { /* ignore */ } return Promise.resolve(); },
+      leave() { left = true; clearInterval(kaT); subs.clear(); errs.clear(); try { peer.destroy(); } catch (e) { /* ignore */ } return Promise.resolve(); },
     };
   },
 };

@@ -13,14 +13,14 @@
 
 const NET_MAX = 5;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 13;
+const GAME_VER = 14;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a', '#c38bff'];
 
 const Net = {
   room: null, nr: null, state: 'off', msg: '',
   code: null, mode: null, isHost: false, pub: true, t0: 0,
-  me: null, remotes: new Map(), rows: [], hostSeenT: 0,
+  me: null, remotes: new Map(), rows: [], hostGoneT: 0,
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
@@ -176,7 +176,7 @@ const Net = {
     this.mode = host.presence.mode === 'own' ? 'own' : 'shared';
     const order = this.ordered(this.nr.peers());
     if (order.findIndex((p) => p.sameTab) >= NET_MAX) { await this.dropRoom(); this.fail(`Room ${code} is full (${NET_MAX} players).`); return; }
-    this.state = 'in'; this.hostSeenT = performance.now();
+    this.state = 'in'; this.hostGoneT = 0;
     if (this.mode === 'shared') this.enterShared(host.presence);
     this.listen();
     this.push(true);
@@ -449,6 +449,12 @@ const Net = {
     const order = this.ordered(peers);
     if (!this.isHost && order.findIndex((p) => p.sameTab) >= NET_MAX) { this.leave(`Room ${this.code} filled up (${NET_MAX} players).`); return; }
     const list = order.slice(0, NET_MAX).filter((p) => !p.sameTab);
+    // the host is gone only when the room stops listing them: a quiet host (standing still,
+    // or their window in the background) sends nothing, and that is fine
+    if (!this.isHost) {
+      if (list.some((p) => p.presence.role === 'host')) this.hostGoneT = 0;
+      else if (!this.hostGoneT) this.hostGoneT = performance.now();
+    }
     const stand = this.mode === 'own' && this.me ? this.myRowRef() : null;
     const keep = new Set(list.map((p) => p.peer));
     for (const [peer, r] of this.remotes) {
@@ -476,7 +482,6 @@ const Net = {
         UI.toast(`${String(p.presence.nm).slice(0, 16)} has a different version of the game, so your team money won't work for them. They should refresh the page and join again.`, 'warn');
       }
       r.color = NET_COLORS[order.indexOf(p) % NET_COLORS.length];
-      if (p.presence.role === 'host') this.hostSeenT = performance.now();
       this.applyPresence(r, p.presence);
     });
     this.lobbyPresence();
@@ -711,7 +716,7 @@ const Net = {
     this.tmT -= dt; this.bagT -= dt;
     if (this.bagT <= 0) { this.bagT = 1; if (this.teamGuest()) this.flushBag(); }
     if (this.sendT <= 0) { this.sendT = 0.12; this.push(false); }
-    if (!this.isHost && performance.now() - this.hostSeenT > 7000) { this.leave('The host closed the room.'); return; }
+    if (!this.isHost && this.hostGoneT && performance.now() - this.hostGoneT > 10000) { this.leave('The host closed the room.'); return; }
     for (const r of this.remotes.values()) {
       if (!r.vis) continue;
       const ox = r.x;
