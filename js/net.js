@@ -13,7 +13,8 @@
 
 const NET_MAX = 5;
 // bump when rooms change how they work: players on different versions can't share a room
-const GAME_VER = 14;
+const GAME_VER = 15;
+const VOTE_SECS = 30; // a team rebirth vote stays open this long
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NET_COLORS = ['#ffb43a', '#3dc7ff', '#ff6fae', '#8dff5a', '#c38bff'];
 
@@ -24,7 +25,7 @@ const Net = {
   hosts: [], choice: { mode: 'shared', pub: true }, draftCode: '',
   name: '', stash: null, stashAt: 0,
   sent: {}, sendT: 0, slowT: 0, breaks: [], seq: 0, swapping: false,
-  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null, kicked: [], kickedPeers: new Set(), phits: [], hitSeq: 0,
+  unsubs: [], joinPerf: 0, tm: null, txs: [], txId: 0, txSeen: {}, teamMo: [], teamMl: [], bag: {}, bagT: 0, prog: { xp: 0, dig: 0, ore: {} }, hostOwn: null, kicked: [], kickedPeers: new Set(), phits: [], hitSeq: 0, vote: null, vt: null, vrStart: 0, myVotes: {}, lastCast: [0, 0], voteHide: 0, voteSeenRes: 0,
 
   /* ---------------- setup ---------------- */
   async init() {
@@ -426,7 +427,7 @@ const Net = {
     const ab = {};
     for (const m of G.machines) if (m.state === 'away' && m.by) ab[m.id] = 'p_' + m.by;
     // level, XP and contracts are the team's too: sw = seconds until the next contract swap
-    const pr = { lv: G.level, xp: Math.floor(G.xp), ct: G.contracts, dl: G.daily, cd: G.cDone, sw: Math.max(0, Math.ceil(120 - (G.stats.playTime - G.skipT))) };
+    const pr = { rb: G.rebirths | 0, re: Math.floor(G.runEarned), lv: G.level, xp: Math.floor(G.xp), ct: G.contracts, dl: G.daily, cd: G.cDone, sw: Math.max(0, Math.ceil(120 - (G.stats.playTime - G.skipT))) };
     return { m: Math.floor(G.money), lv: G.level, up: G.up, tl: G.tools, ow: G.plotsOwned, mo, ak, ab, iv: this.invText(G.inv), ml: this.machList(), pr };
   },
 
@@ -511,6 +512,28 @@ const Net = {
     if (ko && !r.ko && r.vis) { FX.text(r.x, r.y - 96, 'K.O.!', '#ff5d5d', 36, 1.4, { outline: '#3a0000', vy: -40 }); Sfx.whistle(); }
     r.ko = ko; r.hp = clamp(num(p.hp, PLAYER_HP), 0, PLAYER_HP); r.iv = p.iv ? 1 : 0; r.koDir = p.kd === 1 ? 1 : -1;
     r.wp = Number.isInteger(p.wp) && WEAPONS[p.wp] ? p.wp : -1;
+    // team rebirth vote: the host runs it, guests ask for one and answer it
+    if (this.isHost && r.role === 'guest') {
+      const vr = Array.isArray(p.vr) ? p.vr : [0, 0, 0];
+      if (!r.vrInit) { r.vrInit = true; r.vrSeen = num(vr[0]); } // asks from before we met don't count
+      else if (num(vr[0]) > r.vrSeen) { r.vrSeen = num(vr[0]); this.hostStartVote(r.peer, r.name); }
+      const v = this.vote;
+      if (v && !v.res && num(vr[1]) === v.id) {
+        if (vr[2]) { v.yes.add(r.peer); v.no.delete(r.peer); } else { v.no.add(r.peer); v.yes.delete(r.peer); }
+      }
+    }
+    if (!this.isHost && r.role === 'host') {
+      const v = p.vt && typeof p.vt === 'object' ? p.vt : null;
+      this.vt = v && num(v.id) > 0 ? {
+        id: num(v.id), by: String(v.by || 'A friend').slice(0, 16), bp: String(v.bp || ''), left: clamp(num(v.left), 0, VOTE_SECS),
+        y: Array.isArray(v.y) ? v.y.map(String).slice(0, NET_MAX) : [], n: clamp(num(v.n, 1) | 0, 1, NET_MAX),
+        res: v.res === 'ok' || v.res === 'no' || v.res === 'time' ? v.res : null, nn: String(v.nn || '').slice(0, 16),
+      } : null;
+      if (this.vt) {
+        if (this.vt.bp === this.me && this.myVotes[this.vt.id] === undefined) this.myVotes[this.vt.id] = 1; // you asked: you said yes
+        if (this.vt.res) this.voteResult(this.vt);
+      }
+    }
     if (Array.isArray(p.ph)) {
       const list = p.ph.slice(-8).filter((h) => Array.isArray(h) && h.length >= 4);
       if (r.hitSeen === null) r.hitSeen = list.reduce((m, h) => Math.max(m, num(h[0])), 0); // old punches from before we joined
@@ -658,7 +681,7 @@ const Net = {
       ph: this.phits, hp: Math.max(0, Math.round(Player.hp * 100) / 100), ko: Player.ko ? (Player.koLanded ? 2 : 1) : 0, iv: Player.iv > 0 ? 1 : 0,
       kd: (Player.koDir || 1) > 0 ? 1 : -1, wp: Player.heldWeapon() ? G.weapon : -1,
     };
-    if (this.isHost) { st.mode = this.mode; st.kk = this.kicked; } else st.did = this.myDid();
+    if (this.isHost) { st.mode = this.mode; st.kk = this.kicked; st.vt = this.voteView(); } else { st.did = this.myDid(); st.vr = [this.vrStart, this.lastCast[0], this.lastCast[1]]; }
     if (this.mode === 'shared') {
       // team state: often enough to feel instant, not every frame
       if (this.isHost && (all || !(this.tmT > 0))) { st.tm = this.teamState(); this.tmT = 0.35; }
@@ -677,6 +700,88 @@ const Net = {
       if (this.sent[k] !== v) { this.sent[k] = v; patch[k] = st[k]; any = true; }
     }
     if (any) this.nr.presence(patch).catch(() => {});
+  },
+
+  /* ---------------- team rebirth: everyone votes yes, or nobody rebirths ---------------- */
+  currentVote() { return this.state !== 'in' ? null : this.isHost ? this.voteView() : this.vt; },
+  voteActive() { const v = this.currentVote(); return v && !v.res ? v : null; },
+  voteView() {
+    const v = this.vote;
+    if (!v) return null;
+    const left = v.res ? 0 : Math.max(0, Math.ceil(VOTE_SECS - (performance.now() - v.t0) / 1000));
+    return { id: v.id, by: v.by, bp: v.bp, left, y: [...v.yes], n: this.playerCount(), res: v.res, nn: v.nn || '' };
+  },
+  startVote() {
+    if (this.state !== 'in') return;
+    const st = Progress.rebirthState(true);
+    if (!st.ok) { Sfx.deny(); UI.toast(st.why, 'warn'); return; }
+    if (this.voteActive()) { UI.toast('A rebirth vote is already going.', 'info'); return; }
+    if (this.isHost) this.hostStartVote(this.me, this.myName());
+    else { this.vrStart++; this.sendT = 0; UI.toast('Vote started: everyone has 30 seconds to say yes.', 'info'); }
+    Sfx.uiClick();
+  },
+  hostStartVote(peer, name) {
+    if (this.vote && !this.vote.res) return;
+    const id = Date.now() % 1e9;
+    this.vote = { id, by: name, bp: peer, t0: performance.now(), yes: new Set([peer]), no: new Set(), res: null, resT: 0 };
+    if (peer === this.me) this.myVotes[id] = 1;
+    this.sendT = 0;
+    // a timer, not the game loop: the vote still counts and ends with the host's window in the background
+    if (!this.voteTimer) this.voteTimer = setInterval(() => { if (this.isHost && this.vote && this.state === 'in' && this.nr) { this.voteTick(); this.push(false); } }, 500);
+  },
+  castVote(yes) {
+    const v = this.voteActive();
+    if (!v) return;
+    this.myVotes[v.id] = yes ? 1 : 0;
+    if (this.isHost) {
+      if (yes) { this.vote.yes.add(this.me); this.vote.no.delete(this.me); } else { this.vote.no.add(this.me); this.vote.yes.delete(this.me); }
+    } else { this.lastCast = [v.id, yes ? 1 : 0]; }
+    this.sendT = 0;
+    Sfx.uiClick();
+  },
+  voteTick() {
+    const v = this.vote, now = performance.now();
+    if (v.res) { if (now - v.resT > 5000) { this.vote = null; this.sendT = 0; } return; }
+    const players = [this.me, ...this.remotes.keys()];
+    for (const id of [...v.yes]) if (!players.includes(id)) v.yes.delete(id); // left the room
+    let res = null;
+    if (v.no.size) { res = 'no'; const id = [...v.no][0]; v.nn = id === this.me ? this.myName() : (this.remotes.get(id) || {}).name || 'Someone'; }
+    else if (players.every((id) => v.yes.has(id))) res = 'ok';
+    else if (now - v.t0 > VOTE_SECS * 1000) res = 'time';
+    if (!res) return;
+    v.res = res; v.resT = now;
+    this.voteResult(this.voteView());
+    this.sendT = 0;
+  },
+  voteResult(v) {
+    if (this.voteSeenRes === v.id) return;
+    this.voteSeenRes = v.id;
+    if (v.res === 'ok') { if (this.myVotes[v.id] === 1) this.teamRebirth(); return; }
+    if (this.myVotes[v.id] === undefined && this.voteHide !== v.id && v.res === 'time') return UI.toast('The rebirth vote ran out of time: everyone has to say yes.', 'warn');
+    UI.toast(v.res === 'no' ? `No team rebirth: ${v.nn || 'someone'} voted no.` : 'The rebirth vote ran out of time: everyone has to say yes.', 'warn');
+  },
+  /* the vote passed: everybody starts over together, with a doubled sell price */
+  teamRebirth() {
+    Player.ko = 0; Player.hp = PLAYER_HP; Player.npcLock = null;
+    if (this.teamGuest()) {
+      // a guest in a shared mine: the mine starts over at the host; your own claim starts over too
+      const s = this.stash;
+      this.stash = {
+        level: 1, xp: 0, rebirths: (s.rebirths | 0) + 1, runEarned: 0, money: 0, contracts: [], daily: null, bonus: 1, skipT: -999,
+        discovered: s.discovered, stats: s.stats, settings: s.settings, time: s.time, totalEarned: s.totalEarned, bestSale: s.bestSale, cDone: s.cDone, cId: s.cId,
+      };
+      this.stashAt = Date.now();
+      G.rebirths = this.stash.rebirths;
+      World.load(null); Elevators.init();
+      G.machines = []; this.teamMl = []; this.teamMo = []; this.bag = {}; this.txs = [];
+      this.prog = { xp: 0, dig: 0, ore: {} }; this.seenDone = null;
+      Progress.rebirthFx();
+      Save.save(true);
+    } else {
+      this.hostOwn = null;
+      Progress.rebirth(true);
+    }
+    this.push(true);
   },
 
   /* a friend you can punch right now, under a point in the world */
@@ -715,6 +820,7 @@ const Net = {
     if (this.slowT <= 0) { this.slowT = this.mode === 'shared' ? 0.8 : 1.5; this.slowDue = true; }
     this.tmT -= dt; this.bagT -= dt;
     if (this.bagT <= 0) { this.bagT = 1; if (this.teamGuest()) this.flushBag(); }
+    if (this.isHost && this.vote) this.voteTick();
     if (this.sendT <= 0) { this.sendT = 0.12; this.push(false); }
     if (!this.isHost && this.hostGoneT && performance.now() - this.hostGoneT > 10000) { this.leave('The host closed the room.'); return; }
     for (const r of this.remotes.values()) {

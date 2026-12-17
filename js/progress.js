@@ -277,16 +277,21 @@ const Progress = {
   },
 
   /* ---------------- Rebirth ---------------- */
-  rebirthState() {
-    const need = rebirthNeed(G.rebirths | 0);
-    if (Net.state === 'in') return { ok: false, need, why: 'Leave the online room first.' };
-    if (G.level < REBIRTH_LEVEL) return { ok: false, need, why: `Reach level ${REBIRTH_LEVEL} first (you are level ${G.level}).` };
-    if (G.runEarned < need) return { ok: false, need, why: `Earn ${money(need)} in this run first (so far: ${money(G.runEarned)}).` };
-    return { ok: true, need };
+  /* team: in an online room the whole team rebirths together, after a vote. In a shared mine
+     the run that counts is the mine's (the host's), so a guest reads it from the team state */
+  rebirthState(team = false) {
+    let rb = G.rebirths | 0, re = G.runEarned;
+    const pr = team && Net.teamGuest() && Net.tm && Net.tm.pr;
+    if (pr) { rb = Math.max(0, +pr.rb | 0); re = Math.max(0, +pr.re || 0); }
+    const need = rebirthNeed(rb), who = Net.team() ? 'the team is' : 'you are', whose = Net.team() ? 'the team has made' : 'so far';
+    if (Net.state === 'in' && !team) return { ok: false, need, re, why: 'In a room, the whole team rebirths together: start a vote.' };
+    if (G.level < REBIRTH_LEVEL) return { ok: false, need, re, why: `Reach level ${REBIRTH_LEVEL} first (${who} level ${G.level}).` };
+    if (re < need) return { ok: false, need, re, why: `Earn ${money(need)} in this run first (${whose}: ${money(re)}).` };
+    return { ok: true, need, re };
   },
-  rebirth() {
+  rebirth(force = false) {
     const st = this.rebirthState();
-    if (!st.ok) { Sfx.deny(); UI.toast(st.why, 'warn'); return; }
+    if (!force && !st.ok) { Sfx.deny(); UI.toast(st.why, 'warn'); return; }
     const keep = {
       rebirths: G.rebirths + 1, discovered: G.discovered, stats: G.stats, settings: G.settings,
       time: G.time, totalEarned: G.totalEarned, bestSale: G.bestSale, daily: G.daily, bonus: 1, cDone: G.cDone, cId: G.cId, skipT: -999,
@@ -298,11 +303,16 @@ const Progress = {
     if (G.daily && G.daily.c && G.daily.c.kind === 'deep') G.daily = null; // its plot is gone: a fresh daily comes
     World.setLuck(0);
     G.started = true;
-    Player.x = -3 * TILE; Player.y = 0; Player.inElev = -1; Player.carrying = null; Player.dmg.clear();
+    this.refreshContracts();
+    this.rebirthFx();
+    Save.save(true);
+  },
+  /* the fresh start: back in town with the big purple banner */
+  rebirthFx() {
+    Player.x = -3 * TILE; Player.y = 0; Player.vx = 0; Player.vy = 0; Player.inElev = -1; Player.carrying = null; Player.dmg.clear();
     FX.list.length = 0; FX.items.length = 0;
     UI.moneyDisp = G.money;
     UI.close();
-    this.refreshContracts();
     G.nav = { x: (World.hole0(0) + 2.5) * TILE, y: -40, label: 'Plot 1' };
     UI.discMat = MAT.voidshard; UI.discT = 4;
     UI.el['disc-kicker'].textContent = `REBIRTH #${G.rebirths}`;
@@ -310,7 +320,6 @@ const Progress = {
     R.addFlash('#c06bff', 0.5); R.addShake(0.6);
     FX.uiBurst(R.W / 2, R.H * 0.3, 120, ['#c06bff', '#6ffcff', '#ffffff', '#ffd23f'], 1.4);
     Sfx.discover(7); Touch.buzz([40, 60, 40, 60, 120]);
-    Save.save(true);
   },
 
   /* ---------------- saving ---------------- */

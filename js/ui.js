@@ -79,6 +79,9 @@ const UI = {
       case 'skipC': Progress.skip(+arg); break;
       case 'rebirth': this.renderPanel(true, { confirmRebirth: true }); break;
       case 'rebirthYes': Progress.rebirth(); break;
+      case 'rebirthVote': Net.startVote(); break;
+      case 'voteYes': Net.castVote(true); break;
+      case 'voteNo': Net.castVote(false); break;
       case 'nav': Game.setNavTo(arg); this.close(); break;
       case 'mute': Game.toggleMute(); break;
       case 'haptics': G.settings.haptics = G.settings.haptics === false; Touch.buzz(30); this.renderPanel(true); Save.save(); break;
@@ -128,7 +131,7 @@ const UI = {
     switch (this.panel) {
       case 'inventory': return JSON.stringify(G.inv) + G.up.market + '|' + G.rebirths;
       case 'contracts': return JSON.stringify(Progress.all().map((c) => [c.id, Math.floor(c.have), c.done])) + Math.ceil(G.stats.playTime - G.skipT >= 120 ? 0 : 1);
-      case 'rebirth': return [G.rebirths, money(G.runEarned), G.level, Net.state].join('|');
+      case 'rebirth': { const v = Net.currentVote(); return [G.rebirths, money(G.runEarned), G.level, Net.state, v ? [v.id, v.left, v.y.length, v.n, v.res, Net.myVotes[v.id]].join(',') : ''].join('|'); }
       case 'level': return G.level + '|' + Math.floor((G.xp / xpNeed(G.level)) * 50);
       case 'equipment': return G.tools.join() + '|' + G.equipped + '|' + G.weapons.join() + '|' + G.weapon;
       case 'armory': return G.weapons.join() + '|' + G.weapon + '|' + atS('armory') + (Net.teamGuest() ? 'g' : '') + WEAPONS.map((W) => (G.money >= W.price ? 1 : 0)).join('');
@@ -473,6 +476,7 @@ const UI = {
 
   /* ---------------- rebirth ---------------- */
   panel_rebirth(opts) {
+    if (Net.state === 'in') return this.panel_teamRebirth();
     const st = Progress.rebirthState(), now = rebirthMult(), after = rebirthMult((G.rebirths | 0) + 1);
     const go = st.ok
       ? (opts.confirmRebirth
@@ -487,6 +491,57 @@ const UI = {
     };
   },
 
+
+  /* in an online room: the team rebirths together, if everyone votes yes */
+  panel_teamRebirth() {
+    const st = Progress.rebirthState(true), now = rebirthMult(), after = rebirthMult((G.rebirths | 0) + 1);
+    const v = Net.currentVote(), mine = v ? Net.myVotes[v.id] : undefined;
+    let go;
+    if (v && !v.res) {
+      go = `<div class="vote-box"><b>${escapeHtml(v.by)} started a vote · ${v.left}s left · ${v.y.length}/${v.n} said yes</b>
+        ${mine === undefined ? `<div class="gate-buy"><button class="btn buy big cr" data-act="voteYes">Yes, rebirth</button><button class="btn ghost" data-act="voteNo">No</button></div>`
+          : `<p class="note" style="text-align:center">You voted ${mine ? 'yes' : 'no'}. ${mine ? 'Waiting for everyone else…' : ''}</p>${mine ? '<div class="gate-buy"><button class="btn ghost" data-act="voteNo">Change to no</button></div>' : ''}`}</div>`;
+    } else if (st.ok) go = `<div class="gate-buy"><button class="btn buy big cr" data-act="rebirthVote">Start a team vote</button></div>`;
+    else go = `<p class="note" style="text-align:center">${ICON.lock} ${escapeHtml(st.why)}</p>`;
+    return {
+      kicker: 'EVERYONE TOGETHER', title: 'Team Rebirth',
+      html: `<div class="rb-top"><div><small>Your sell price boost</small><b class="cr-big">${ICON.gem} x${rebirthText(now)}</b></div><div><small>After a team rebirth</small><b class="cr-big soft">x${rebirthText(after)}</b><small>Needs level ${REBIRTH_LEVEL} and ${money(st.need)} earned in ${Net.team() ? "the team's" : 'your'} run (now ${money(st.re)})</small></div></div>
+        <p class="note">In a room, anyone can start a vote. Everyone has ${VOTE_SECS} seconds and it only happens if <b>everyone</b> says yes. Then the whole team starts over from 0$ (${Net.team() ? 'the shared mine and your own claim too' : 'everyone\'s own claim'}) and everyone's sell price doubles, forever. You can start a new vote any time.</p>
+        ${go}`,
+    };
+  },
+  /* the vote card everyone sees while a team rebirth vote is open */
+  renderVote() {
+    const v = Net.voteActive(), show = !!v && G.started && Net.voteHide !== v.id;
+    let el = this.voteEl;
+    if (!el) {
+      el = this.voteEl = document.createElement('div');
+      el.id = 'vote-card';
+      document.body.appendChild(el);
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-vote]'), cur = Net.voteActive();
+        if (!b || !cur) return;
+        const a = b.dataset.vote;
+        if (a === 'yes') Net.castVote(true);
+        else if (a === 'no') { Net.castVote(false); Net.voteHide = cur.id; }
+        else { Net.voteHide = cur.id; Sfx.uiClick(); }
+      });
+    }
+    const mine = v ? Net.myVotes[v.id] : undefined;
+    const sig = show ? [v.id, v.left, v.y.length, v.n, mine].join('|') : '';
+    if (sig === this.voteSig) return;
+    this.voteSig = sig;
+    el.classList.toggle('on', show);
+    if (!show) return;
+    const now = rebirthMult(), after = rebirthMult((G.rebirths | 0) + 1);
+    el.innerHTML = `<button class="vx" data-vote="close" title="Close: you can still vote in Rebirth (G)">✕</button>
+      <small>TEAM REBIRTH VOTE · <b>${v.left}s</b></small>
+      <h4>${escapeHtml(v.by)} wants the whole team to rebirth</h4>
+      <p>Everyone starts over from 0$ (${Net.team() ? 'this mine and your own claim' : 'your own claim'}). Your sell price goes from x${rebirthText(now)} to <b>x${rebirthText(after)}</b>, forever. It only happens if everyone says yes.</p>
+      <div class="vbar"><i style="width:${(100 * v.y.length) / Math.max(1, v.n)}%"></i><span>${v.y.length} / ${v.n} said yes</span></div>
+      ${mine === undefined ? '<div class="vbtns"><button class="btn buy cr" data-vote="yes">Yes, rebirth</button><button class="btn ghost" data-vote="no">No</button></div>'
+        : `<p class="vdone">You voted ${mine ? 'yes. Waiting for everyone else…' : 'no.'}</p>`}`;
+  },
 
   /* ---------------- the 5-minute bonus ---------------- */
   panel_bonus() {
@@ -564,6 +619,7 @@ const UI = {
     this.el[id][prop] = val;
   },
   update(dt, t) {
+    this.renderVote();
     // money roll
     if (G.money < this.moneyDisp) { this.moneyDisp = G.money; this.moneyFlashT = 0.5; }
     else if (G.money > this.moneyDisp) this.moneyDisp = Math.min(G.money, this.moneyDisp + Math.max((G.money - this.moneyDisp) * dt * 3.2, 1 + (G.money - this.moneyDisp) * 0.004));
